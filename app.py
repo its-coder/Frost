@@ -23,7 +23,8 @@ from fastapi.staticfiles import StaticFiles
 # Paths & Environment Configuration
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).parent
-DATA_DIR = Path(os.environ.get("DATA_DIR", str(BASE_DIR / "data")))
+_DEFAULT_DATA_DIR = "/tmp/frostplate-data" if os.environ.get("VERCEL") else str(BASE_DIR / "data")
+DATA_DIR = Path(os.environ.get("DATA_DIR", _DEFAULT_DATA_DIR))
 UPLOADS_DIR = DATA_DIR / "uploads"
 CACHE_DIR = DATA_DIR / "cache"
 DB_PATH = DATA_DIR / "frostplate.sqlite3"
