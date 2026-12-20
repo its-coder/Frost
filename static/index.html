@@ -1258,7 +1258,7 @@
 
       <div>
         <div class="pop-title" style="margin-bottom:5px;">Your Name</div>
-        <input class="field-input" type="text" id="senderNameInput" placeholder="Your name" value="Priyanshu" />
+        <input class="field-input" type="text" id="senderNameInput" placeholder="Enter your name" value="" />
       </div>
 
       <div>
@@ -2661,10 +2661,14 @@
     }
 
     function updateAuthUI() {
+      const nameInput = document.getElementById("senderNameInput");
       if (state.user) {
         authBtn.textContent = state.user.displayName || "Account";
         authBtn.classList.add("active");
         authBtn.title = `Signed in as ${state.user.email}`;
+        if (nameInput && !nameInput.value.trim()) {
+          nameInput.value = state.user.displayName || "";
+        }
       } else {
         authBtn.textContent = "Sign In";
         authBtn.classList.remove("active");
