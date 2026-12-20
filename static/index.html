@@ -1139,7 +1139,6 @@
       <button class="icon-btn" id="authBtn" title="Optional sign in to save Frozen Memories">Sign In</button>
       <button class="icon-btn" id="toggleSnowBtn" title="Toggle ambient snowfall">❅</button>
       <button class="icon-btn" id="savePngBtn" title="Save Memory PNG">PNG</button>
-      <button class="icon-btn gold-tint" id="printCardBtn" title="Print Winter Postcard">Postcard</button>
       <button class="icon-btn accent" id="topShareBtn">Share</button>
     </div>
   </header>
@@ -1248,7 +1247,6 @@
         <div class="pop-title" style="margin-bottom:4px;">Permissions</div>
         <label class="toggle-line"><span>Allow "Other Side" Video</span><input type="checkbox" id="polOtherSide" checked /></label>
         <label class="toggle-line" id="polSenderViewRow"><span>Allow Flip to Sender View</span><input type="checkbox" id="polSenderView" checked /></label>
-        <label class="toggle-line"><span>Allow Print / Save Postcard</span><input type="checkbox" id="polPostcard" checked /></label>
       </div>
 
       <button class="icon-btn accent" id="generateShareBtn" style="justify-content:center; padding:11px;">
@@ -1345,30 +1343,6 @@
       <div id="memoriesFooter" style="display:none; justify-content:space-between; align-items:center; border-top:1px solid rgba(144,221,240,0.14); padding-top:10px; font-size:0.74rem; color:var(--muted);">
         <span id="memoriesUserLabel"></span>
         <button type="button" class="icon-btn" id="logoutBtn" style="padding:5px 12px; font-size:0.72rem;">Sign Out</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Printable Postcard Modal -->
-  <div class="modal-backdrop" id="postcardModal">
-    <div class="postcard-sheet">
-      <img id="postcardImg" class="postcard-img" alt="FrostPlate Winter Memory" />
-      <div class="postcard-footer">
-        <div>
-          <div style="font-size:1.3rem; font-weight:600;" id="pcTitle">Warm wishes from behind the glass</div>
-          <div style="font-family:var(--sans); font-size:0.78rem; color:#4f5a67; margin-top:6px;" id="pcMeta"></div>
-          <div style="font-family:var(--sans); font-size:0.7rem; color:#77818c; margin-top:12px;" id="pcLinkNote"></div>
-        </div>
-        <div>
-          <div class="stamp-box">WINTER<br/>POST<br/>❄ 2026</div>
-          <div class="addr-line"></div>
-          <div class="addr-line"></div>
-          <div class="addr-line"></div>
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button id="closePostcardBtn">Close</button>
-        <button id="doPrintBtn" class="primary">Print / Save PDF</button>
       </div>
     </div>
   </div>
@@ -2106,7 +2080,7 @@
           videoMimeType: (state.recordedMime || "video/webm").split(";")[0],
           allowOtherSide: state.viewMode === "mirrored" ? true : polOtherSideEl.checked,
           allowSenderView: state.viewMode === "mirrored" ? false : polSenderViewEl.checked,
-          allowPostcard: document.getElementById("polPostcard").checked,
+          allowPostcard: true,
         };
 
         const res = await fetch("/api/plates", {
@@ -2377,30 +2351,6 @@
         showToast("Could not export PNG: " + err.message);
       }
     };
-
-    document.getElementById("printCardBtn").onclick = async () => {
-      if (!(await checkPostcardCedar())) return;
-      closeAllPopovers();
-      shareModal.classList.remove("open");
-      try {
-        const url = renderMemoryDataURL();
-        const sender = (isViewer && state.plateData)
-          ? state.plateData.senderName
-          : (document.getElementById("senderNameInput").value || "Warm Friend");
-        document.getElementById("postcardImg").src = url;
-        document.getElementById("pcTitle").textContent = `Written on a frosted pane by ${sender}`;
-        document.getElementById("pcMeta").textContent =
-          `${new Date().toLocaleDateString()} · ${getTempC()}°C · FrostPlate Winter Memory`;
-        document.getElementById("pcLinkNote").textContent = `Glass link: ${state.lastShareUrl}`;
-        document.getElementById("postcardModal").classList.add("open");
-      } catch (err) {
-        showToast("Could not build postcard: " + err.message);
-      }
-    };
-
-    document.getElementById("closePostcardBtn").onclick = () =>
-      document.getElementById("postcardModal").classList.remove("open");
-    document.getElementById("doPrintBtn").onclick = () => window.print();
 
     // ---------- Viewer Mode (/?plate=...) ----------
     async function initViewerMode() {
