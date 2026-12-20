@@ -1204,30 +1204,6 @@
       </button>
     </div>
     <input type="file" id="backdropFileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" hidden />
-
-    <div class="pop-title" style="margin-top:14px;">
-      <span>Window Frame Overlay</span>
-      <span id="overlayStatusText" style="font-size:0.65rem;">Frameless</span>
-    </div>
-    <div class="preset-row" id="framePresetRow">
-      <button class="mini-chip active" data-frame="frameless">Frameless</button>
-      <button class="mini-chip" data-frame="wood">Wood Pane</button>
-      <button class="mini-chip" data-frame="arch">Arch</button>
-      <button class="mini-chip" id="uploadOverlayBtn">+ My Window</button>
-    </div>
-    <input type="file" id="overlayFileInput" accept="image/jpeg,image/png,image/webp" hidden />
-
-    <div class="overlay-controls" id="overlayControlsRow">
-      <label style="display:flex; align-items:center; gap:8px;">
-        <span>Opacity</span>
-        <input type="range" id="overlayOpacitySlider" min="0" max="100" value="90" style="width:90px; accent-color:var(--accent);" />
-      </label>
-      <div class="blend-pills" id="blendModePills">
-        <button type="button" data-blend="normal" class="active">Normal</button>
-        <button type="button" data-blend="multiply">Multiply</button>
-        <button type="button" data-blend="screen">Screen</button>
-      </div>
-    </div>
   </div>
 
   <!-- Popover: Brush Size, Undo, Clear -->
@@ -1606,24 +1582,16 @@
       customOverlayImg.style.display = "none";
       const statusEl = document.getElementById("overlayStatusText");
 
-      if (state.framePreset === "custom" && state.customOverlayUrl) {
-        customOverlayImg.src = state.customOverlayUrl;
-        customOverlayImg.style.display = "block";
-        customOverlayImg.style.opacity = String(state.overlayOpacity);
-        customOverlayImg.style.mixBlendMode = state.overlayBlendMode;
-        statusEl.textContent = `Custom (${state.overlayBlendMode})`;
-      } else if (state.framePreset === "wood") {
-        presetFrameEl.className = "frame-preset-wood";
-        presetFrameEl.style.opacity = String(state.overlayOpacity);
-        presetFrameEl.style.mixBlendMode = state.overlayBlendMode;
-        statusEl.textContent = "Wood Pane";
-      } else if (state.framePreset === "arch") {
-        presetFrameEl.className = "frame-preset-arch";
-        presetFrameEl.style.opacity = String(state.overlayOpacity);
-        presetFrameEl.style.mixBlendMode = state.overlayBlendMode;
-        statusEl.textContent = "Arch Window";
-      } else {
-        statusEl.textContent = "Frameless";
+      if (statusEl) {
+        if (state.framePreset === "custom" && state.customOverlayUrl) {
+          statusEl.textContent = `Custom (${state.overlayBlendMode})`;
+        } else if (state.framePreset === "wood") {
+          statusEl.textContent = "Wood Pane";
+        } else if (state.framePreset === "arch") {
+          statusEl.textContent = "Arch Window";
+        } else {
+          statusEl.textContent = "Frameless";
+        }
       }
 
       document.querySelectorAll("#framePresetRow .mini-chip[data-frame]").forEach((b) =>
@@ -1965,43 +1933,7 @@
       showToast(`Custom ${isVid ? "video" : "photo"} backdrop loaded.`);
     };
 
-    // Window Overlay Presets & Custom Upload
-    document.getElementById("framePresetRow").addEventListener("click", (e) => {
-      const chip = e.target.closest(".mini-chip[data-frame]");
-      if (!chip) return;
-      state.framePreset = chip.dataset.frame;
-      applyWindowOverlay();
-    });
-    document.getElementById("uploadOverlayBtn").onclick = () =>
-      document.getElementById("overlayFileInput").click();
-    document.getElementById("overlayFileInput").onchange = (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      if (file.size > 8 * 1024 * 1024) {
-        showToast("Window overlay image must be under 8 MB.");
-        return;
-      }
-      if (state.customOverlayUrl && state.customOverlayUrl.startsWith("blob:")) {
-        URL.revokeObjectURL(state.customOverlayUrl);
-      }
-      state.customOverlayFile = file;
-      state.customOverlayUrl = URL.createObjectURL(file);
-      state.framePreset = "custom";
-      applyWindowOverlay();
-      showToast("Custom window frame overlay applied.");
-    };
-
-    document.getElementById("overlayOpacitySlider").oninput = (e) => {
-      state.overlayOpacity = Number(e.target.value) / 100;
-      applyWindowOverlay();
-    };
-    document.getElementById("blendModePills").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-blend]");
-      if (!btn) return;
-      state.overlayBlendMode = btn.dataset.blend;
-      document.querySelectorAll("#blendModePills button").forEach((b) => b.classList.toggle("active", b === btn));
-      applyWindowOverlay();
-    });
+    // Window Overlay Presets removed from UI
 
     // Day-to-Night Slider
     timeSlider.oninput = (e) => {
