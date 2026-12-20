@@ -1236,6 +1236,11 @@
       </div>
 
       <div>
+        <div class="pop-title" style="margin-bottom:5px;">Add Note <span style="font-size:0.62rem; text-transform:none; letter-spacing:0; opacity:0.7;">(optional)</span></div>
+        <textarea class="field-input" id="shareNoteInput" rows="2" maxlength="300" placeholder="Write a little note for them…" style="resize:vertical; min-height:54px; line-height:1.4;"></textarea>
+      </div>
+
+      <div>
         <div class="pop-title" style="margin-bottom:5px;">Recipient Glass Mode</div>
         <div class="mode-switch" id="viewModeSwitch">
           <button type="button" data-mode="real" class="active">Real</button>
@@ -2067,6 +2072,7 @@
         const maxT = state.strokes.reduce((m, s) => Math.max(m, s.t || 0), 0);
         const payload = {
           senderName: document.getElementById("senderNameInput").value,
+          note: (document.getElementById("shareNoteInput").value || "").trim(),
           backdrop: state.backdrop,
           nightLevel: state.nightLevel,
           tempC: getTempC(),
@@ -2401,6 +2407,14 @@
       senderNoteChip.textContent = isMirroredMode
         ? `From ${plate.senderName} · Mirrored`
         : `From ${plate.senderName}`;
+
+      if (plate.note && String(plate.note).trim()) {
+        const noteCard = document.createElement("div");
+        noteCard.className = "meta-pill glass-bar";
+        noteCard.style.cssText = "position:fixed; left:50%; top:76px; transform:translateX(-50%); z-index:29; max-width:min(520px, calc(100vw - 32px)); padding:9px 16px; border-radius:16px; font-family:var(--serif); font-size:1.05rem; font-style:italic; text-align:center; line-height:1.35; pointer-events:auto;";
+        noteCard.textContent = `“${String(plate.note).trim()}”`;
+        document.body.appendChild(noteCard);
+      }
 
       const flipBtn = document.getElementById("flipGlassBtn");
       flipBtn.style.display = isMirroredMode ? "none" : "inline-flex";

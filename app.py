@@ -952,6 +952,7 @@ async def create_plate(payload: Dict[str, Any]):
     plate = {
         "plateId": plate_id,
         "senderName": (payload.get("senderName") or "A Warm Friend").strip()[:40],
+        "note": str(payload.get("note") or "").strip()[:300],
         "backdrop": str(payload.get("backdrop", "midnight-train"))[:40],
         "nightLevel": max(0.0, min(1.0, float(payload.get("nightLevel", 0.72)))),
         "tempC": int(payload.get("tempC", -4)),
