@@ -787,6 +787,110 @@
     .social-btn.tg { border-color: rgba(42, 171, 238, 0.42); color: #9ad8fb; }
     .social-btn.tg:hover { background: rgba(42, 171, 238, 0.16); }
 
+    /* Optional post-share login prompt */
+    .save-prompt {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: rgba(144, 221, 240, 0.08);
+      border: 1px solid rgba(144, 221, 240, 0.28);
+      font-size: 0.74rem;
+      color: rgba(232, 245, 252, 0.9);
+    }
+    .save-prompt.show { display: flex; }
+    .save-prompt-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Frozen Memories List */
+    .memories-modal {
+      width: min(560px, 94vw);
+      max-height: 86dvh;
+      border-radius: 22px;
+      background: rgba(7, 14, 24, 0.94);
+      border: 1px solid var(--hairline);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .memories-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
+      max-height: 58dvh;
+    }
+    .memory-card {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 10px;
+      border-radius: 14px;
+      background: rgba(144, 221, 240, 0.05);
+      border: 1px solid rgba(144, 221, 240, 0.16);
+    }
+    .memory-thumb {
+      width: 76px;
+      height: 58px;
+      border-radius: 9px;
+      object-fit: cover;
+      border: 1px solid rgba(144, 221, 240, 0.18);
+      background: #0b1420;
+    }
+    .memory-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .memory-title {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .memory-sub {
+      font-size: 0.71rem;
+      color: var(--muted);
+    }
+    .memory-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .memory-actions button {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      border: 1px solid rgba(144, 221, 240, 0.24);
+      background: rgba(6, 14, 24, 0.6);
+      color: var(--text);
+    }
+    .memory-actions button:hover {
+      background: rgba(144, 221, 240, 0.16);
+      border-color: rgba(144, 221, 240, 0.5);
+    }
+    .memory-actions button.del {
+      border-color: rgba(255, 122, 138, 0.35);
+      color: #ffb2bc;
+    }
+    .auth-error {
+      font-size: 0.74rem;
+      color: var(--danger);
+      min-height: 16px;
+    }
+
     /* Printable Postcard Sheet */
     .postcard-sheet {
       background: #f7f4ee;
@@ -955,7 +1059,7 @@
 
     @media print {
       body { background: #ffffff !important; overflow: visible !important; height: auto !important; }
-      #ambientSnow, .stage-viewport, .top-bar, .dock-wrap, .popover, .cedar-drawer, .toast, .modal-actions, #shareModal {
+      #ambientSnow, .stage-viewport, .top-bar, .dock-wrap, .popover, .cedar-drawer, .toast, .modal-actions, #shareModal, #authModal, #memoriesModal {
         display: none !important;
       }
       .modal-backdrop {
@@ -1022,6 +1126,8 @@
 
     <div class="top-group">
       <button class="icon-btn" id="newPlateBtn" style="display:none;">+ New</button>
+      <button class="icon-btn" id="memoriesBtn" title="Saved shared notes">Frozen Memories</button>
+      <button class="icon-btn" id="authBtn" title="Optional sign in to save Frozen Memories">Sign In</button>
       <button class="icon-btn" id="toggleSnowBtn" title="Toggle ambient snowfall">❅</button>
       <button class="icon-btn" id="savePngBtn" title="Save Memory PNG">PNG</button>
       <button class="icon-btn gold-tint" id="printCardBtn" title="Print Winter Postcard">Postcard</button>
@@ -1182,6 +1288,77 @@
           <button type="button" class="social-btn" id="shareEmailBtn">Email</button>
           <button type="button" class="social-btn" id="shareNativeBtn">More…</button>
         </div>
+        <div class="save-prompt" id="saveMemoryPrompt">
+          <div id="saveMemoryPromptText">Want to keep this link in <strong>Frozen Memories</strong>? Sign in (optional) to save your shared notes.</div>
+          <div class="save-prompt-actions">
+            <button type="button" class="icon-btn accent" id="promptSignInBtn" style="padding:6px 12px; font-size:0.72rem;">Sign In &amp; Save</button>
+            <button type="button" class="icon-btn" id="promptDismissBtn" style="padding:6px 12px; font-size:0.72rem;">Not now</button>
+          </div>
+        </div>
+        <div id="savedMemoryBadge" style="display:none; font-size:0.72rem; color:var(--ok);">✓ Saved to Frozen Memories</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional Login / Create Account Modal -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="share-modal" style="max-width:400px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div>
+          <h2 id="authModalTitle">Sign In</h2>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">Optional — save your shared links in Frozen Memories.</div>
+        </div>
+        <button class="icon-btn" id="closeAuthModal" style="padding:5px 10px;">✕</button>
+      </div>
+
+      <div class="mode-switch" id="authTabSwitch">
+        <button type="button" data-tab="login" class="active">Sign In</button>
+        <button type="button" data-tab="register">Create Account</button>
+      </div>
+
+      <form id="authForm" style="display:flex; flex-direction:column; gap:11px;">
+        <div id="authNameWrap" style="display:none;">
+          <div class="pop-title" style="margin-bottom:4px;">Display Name</div>
+          <input class="field-input" type="text" id="authNameInput" placeholder="Your name" maxlength="40" />
+        </div>
+        <div>
+          <div class="pop-title" style="margin-bottom:4px;">Email</div>
+          <input class="field-input" type="email" id="authEmailInput" placeholder="you@example.com" required autocomplete="email" />
+        </div>
+        <div>
+          <div class="pop-title" style="margin-bottom:4px;">Password</div>
+          <input class="field-input" type="password" id="authPasswordInput" placeholder="Min. 6 characters" minlength="6" required autocomplete="current-password" />
+        </div>
+        <div class="auth-error" id="authError"></div>
+        <button type="submit" class="icon-btn accent" id="authSubmitBtn" style="justify-content:center; padding:11px;">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Frozen Memories Modal -->
+  <div class="modal-backdrop" id="memoriesModal">
+    <div class="memories-modal">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+        <div>
+          <h2 style="font-family:var(--serif); font-size:1.7rem; font-weight:500;">Frozen Memories</h2>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;" id="memoriesSubtitle">Your saved shared winter notes.</div>
+        </div>
+        <button class="icon-btn" id="closeMemoriesModal" style="padding:5px 10px;">✕</button>
+      </div>
+
+      <div id="memoriesSignedOut" style="display:none; flex-direction:column; gap:12px; padding:18px; border-radius:14px; background:rgba(144,221,240,0.05); border:1px solid rgba(144,221,240,0.16); text-align:center;">
+        <div style="font-size:0.86rem; color:var(--text);">Sign in to keep a record of your shared frosted glass links.</div>
+        <div style="font-size:0.74rem; color:var(--muted);">You can always create and share notes without an account.</div>
+        <div style="display:flex; gap:8px; justify-content:center; margin-top:4px;">
+          <button type="button" class="icon-btn accent" id="memoriesSignInBtn">Sign In / Create Account</button>
+        </div>
+      </div>
+
+      <div class="memories-list" id="memoriesList"></div>
+
+      <div id="memoriesFooter" style="display:none; justify-content:space-between; align-items:center; border-top:1px solid rgba(144,221,240,0.14); padding-top:10px; font-size:0.74rem; color:var(--muted);">
+        <span id="memoriesUserLabel"></span>
+        <button type="button" class="icon-btn" id="logoutBtn" style="padding:5px 12px; font-size:0.72rem;">Sign Out</button>
       </div>
     </div>
   </div>
@@ -1260,6 +1437,11 @@
       replaying: false,
       replayStartMs: 0,
       lastShareUrl: window.location.href,
+      // Optional auth & Frozen Memories
+      user: null,
+      authToken: localStorage.getItem("frostplate_token") || "",
+      authTab: "login",
+      pendingMemory: null,
     };
 
     // DOM refs
@@ -2050,6 +2232,29 @@
         document.getElementById("shareReadyText").textContent =
           `Invite ready (${state.viewMode === "mirrored" ? "Mirrored" : "Real"} mode):`;
         shareBox.classList.add("show");
+
+        const memRecord = {
+          plateId: data.plateId,
+          title: (document.getElementById("senderNameInput").value || "Frosted glass note").trim(),
+          backdrop: state.backdrop,
+          viewMode: state.viewMode,
+          hasVideo: Boolean(state.recordedBlob && state.recordedBlob.size > 0),
+          tempC: getTempC(),
+          shareUrl: inviteUrl,
+        };
+        state.pendingMemory = memRecord;
+        const promptEl = document.getElementById("saveMemoryPrompt");
+        const savedBadge = document.getElementById("savedMemoryBadge");
+        if (state.user) {
+          promptEl.classList.remove("show");
+          const saved = await saveMemoryToServer(memRecord);
+          savedBadge.style.display = saved ? "block" : "none";
+          if (saved) state.pendingMemory = null;
+        } else {
+          savedBadge.style.display = "none";
+          promptEl.classList.add("show");
+        }
+
         showToast(
           isModeSwitch
             ? `Link updated for ${state.viewMode === "mirrored" ? "Mirrored" : "Real"} mode.`
@@ -2431,14 +2636,272 @@
       requestAnimationFrame(tick);
     }
 
+    // ---------- Optional Auth & Frozen Memories ----------
+    const authModal = document.getElementById("authModal");
+    const memoriesModal = document.getElementById("memoriesModal");
+    const authBtn = document.getElementById("authBtn");
+    const authError = document.getElementById("authError");
+    const authNameWrap = document.getElementById("authNameWrap");
+    const authModalTitle = document.getElementById("authModalTitle");
+    const authSubmitBtn = document.getElementById("authSubmitBtn");
+
+    function authHeaders(extra = {}) {
+      const h = { ...extra };
+      if (state.authToken) h["Authorization"] = `Bearer ${state.authToken}`;
+      return h;
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function updateAuthUI() {
+      if (state.user) {
+        authBtn.textContent = state.user.displayName || "Account";
+        authBtn.classList.add("active");
+        authBtn.title = `Signed in as ${state.user.email}`;
+      } else {
+        authBtn.textContent = "Sign In";
+        authBtn.classList.remove("active");
+        authBtn.title = "Optional sign in to save Frozen Memories";
+      }
+    }
+
+    function setAuthTab(tab) {
+      state.authTab = tab === "register" ? "register" : "login";
+      document.querySelectorAll("#authTabSwitch button").forEach((b) =>
+        b.classList.toggle("active", b.dataset.tab === state.authTab)
+      );
+      const isReg = state.authTab === "register";
+      authNameWrap.style.display = isReg ? "block" : "none";
+      authModalTitle.textContent = isReg ? "Create Account" : "Sign In";
+      authSubmitBtn.textContent = isReg ? "Create Account" : "Sign In";
+      document.getElementById("authPasswordInput").autocomplete = isReg ? "new-password" : "current-password";
+      authError.textContent = "";
+    }
+
+    function openAuthModal(tab = "login") {
+      closeAllPopovers();
+      setAuthTab(tab);
+      authModal.classList.add("open");
+    }
+
+    async function checkCurrentUser() {
+      try {
+        const res = await fetch("/api/auth/me", { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        state.user = data.user || null;
+        if (!state.user && state.authToken) {
+          state.authToken = "";
+          localStorage.removeItem("frostplate_token");
+        }
+        updateAuthUI();
+      } catch (_) {}
+    }
+
+    async function saveMemoryToServer(record) {
+      if (!state.user || !record) return false;
+      try {
+        const res = await fetch("/api/memories", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(record),
+        });
+        return res.ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function loadFrozenMemories() {
+      const listEl = document.getElementById("memoriesList");
+      const signedOutEl = document.getElementById("memoriesSignedOut");
+      const footerEl = document.getElementById("memoriesFooter");
+      const subEl = document.getElementById("memoriesSubtitle");
+
+      if (!state.user) {
+        signedOutEl.style.display = "flex";
+        listEl.innerHTML = "";
+        footerEl.style.display = "none";
+        subEl.textContent = "Optional — sign in to save your shared glass links.";
+        return;
+      }
+
+      signedOutEl.style.display = "none";
+      footerEl.style.display = "flex";
+      document.getElementById("memoriesUserLabel").textContent = `${state.user.displayName} · ${state.user.email}`;
+      subEl.textContent = "Your saved shared winter notes.";
+      listEl.innerHTML = `<div style="font-size:0.8rem; color:var(--muted); padding:18px; text-align:center;">Loading memories…</div>`;
+
+      try {
+        const res = await fetch("/api/memories", { headers: authHeaders() });
+        if (res.status === 401) {
+          state.user = null;
+          updateAuthUI();
+          return loadFrozenMemories();
+        }
+        const data = await res.json();
+        const items = data.memories || [];
+        if (!items.length) {
+          listEl.innerHTML = `<div style="font-size:0.82rem; color:var(--muted); padding:24px; text-align:center;">No frozen memories yet.<br/>Share a frosted glass note and it will appear here.</div>`;
+          return;
+        }
+        listEl.innerHTML = items.map((m) => {
+          const bg = BACKDROPS[m.backdrop] ? BACKDROPS[m.backdrop].url : "/static/backdrops/midnight-train.jpg";
+          const dt = new Date((m.createdAt || 0) * 1000).toLocaleDateString();
+          const modeLabel = m.viewMode === "mirrored" ? "Mirrored" : "Real";
+          const vidTag = m.hasVideo ? " · 🎥" : "";
+          const fullUrl = m.shareUrl.startsWith("http") ? m.shareUrl : `${window.location.origin}${m.shareUrl}`;
+          return `
+            <div class="memory-card">
+              <img class="memory-thumb" src="${escapeHtml(bg)}" alt="" />
+              <div class="memory-meta">
+                <div class="memory-title">${escapeHtml(m.title)}</div>
+                <div class="memory-sub">${dt} · ${modeLabel} · ${m.tempC}°C${vidTag}</div>
+                <div class="memory-actions">
+                  <button type="button" data-open="${escapeHtml(fullUrl)}">Open ↗</button>
+                  <button type="button" data-copy="${escapeHtml(fullUrl)}">Copy Link</button>
+                  <button type="button" class="del" data-del="${escapeHtml(m.id)}">Remove</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (_) {
+        listEl.innerHTML = `<div style="font-size:0.8rem; color:var(--danger); padding:18px; text-align:center;">Could not load memories right now.</div>`;
+      }
+    }
+
+    document.getElementById("memoriesList").addEventListener("click", async (e) => {
+      const openBtn = e.target.closest("button[data-open]");
+      const copyBtn = e.target.closest("button[data-copy]");
+      const delBtn = e.target.closest("button[data-del]");
+      if (openBtn) {
+        window.open(openBtn.dataset.open, "_blank", "noopener");
+      } else if (copyBtn) {
+        try {
+          await navigator.clipboard.writeText(copyBtn.dataset.copy);
+          showToast("Memory link copied.");
+        } catch (_) {}
+      } else if (delBtn) {
+        const res = await fetch(`/api/memories/${encodeURIComponent(delBtn.dataset.del)}`, {
+          method: "DELETE",
+          headers: authHeaders(),
+        });
+        if (res.ok) {
+          showToast("Removed from Frozen Memories.");
+          loadFrozenMemories();
+        }
+      }
+    });
+
+    authBtn.onclick = () => {
+      if (state.user) {
+        closeAllPopovers();
+        memoriesModal.classList.add("open");
+        loadFrozenMemories();
+      } else {
+        openAuthModal("login");
+      }
+    };
+    document.getElementById("memoriesBtn").onclick = () => {
+      closeAllPopovers();
+      memoriesModal.classList.add("open");
+      loadFrozenMemories();
+    };
+    document.getElementById("memoriesSignInBtn").onclick = () => {
+      memoriesModal.classList.remove("open");
+      openAuthModal("login");
+    };
+    document.getElementById("promptSignInBtn").onclick = () => openAuthModal("login");
+    document.getElementById("promptDismissBtn").onclick = () => {
+      document.getElementById("saveMemoryPrompt").classList.remove("show");
+    };
+    document.getElementById("closeAuthModal").onclick = () => authModal.classList.remove("open");
+    document.getElementById("closeMemoriesModal").onclick = () => memoriesModal.classList.remove("open");
+
+    document.getElementById("authTabSwitch").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-tab]");
+      if (!btn) return;
+      setAuthTab(btn.dataset.tab);
+    });
+
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authError.textContent = "";
+      authSubmitBtn.disabled = true;
+      const endpoint = state.authTab === "register" ? "/api/auth/register" : "/api/auth/login";
+      const body = {
+        email: document.getElementById("authEmailInput").value.trim(),
+        password: document.getElementById("authPasswordInput").value,
+      };
+      if (state.authTab === "register") {
+        body.displayName = document.getElementById("authNameInput").value.trim();
+      }
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          authError.textContent = data.detail || "Could not sign in. Please try again.";
+          return;
+        }
+        state.user = data.user;
+        state.authToken = data.token || "";
+        if (state.authToken) localStorage.setItem("frostplate_token", state.authToken);
+        updateAuthUI();
+        authModal.classList.remove("open");
+        document.getElementById("authPasswordInput").value = "";
+
+        if (state.pendingMemory) {
+          const saved = await saveMemoryToServer(state.pendingMemory);
+          if (saved) {
+            document.getElementById("saveMemoryPrompt").classList.remove("show");
+            document.getElementById("savedMemoryBadge").style.display = "block";
+            state.pendingMemory = null;
+            showToast(`Welcome, ${state.user.displayName}! Saved to Frozen Memories.`);
+          } else {
+            showToast(`Signed in as ${state.user.displayName}.`);
+          }
+        } else {
+          showToast(`Signed in as ${state.user.displayName}.`);
+        }
+
+        if (memoriesModal.classList.contains("open")) {
+          loadFrozenMemories();
+        }
+      } catch (_) {
+        authError.textContent = "Network error — please try again.";
+      } finally {
+        authSubmitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("logoutBtn").onclick = async () => {
+      try {
+        await fetch("/api/auth/logout", { method: "POST", headers: authHeaders() });
+      } catch (_) {}
+      state.user = null;
+      state.authToken = "";
+      localStorage.removeItem("frostplate_token");
+      updateAuthUI();
+      loadFrozenMemories();
+      showToast("Signed out.");
+    };
+
     // ---------- Boot ----------
     resizeCanvases();
     applyBackdrop();
     applyWindowOverlay();
+    checkCurrentUser();
     if (isViewer) {
       initViewerMode();
-    } else {
-      logCedar("Loaded policies.cedar (4 rules). SQLite WAL storage active.");
     }
     requestAnimationFrame(tick);
   </script>

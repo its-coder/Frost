@@ -1,6 +1,8 @@
 import hashlib
+import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -80,6 +82,11 @@ def get_db() -> sqlite3.Connection:
     return conn
 
 
+SESSION_COOKIE = "frostplate_session"
+SESSION_TTL_SEC = 30 * 24 * 3600  # 30 days
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 def init_db() -> None:
     with _db_lock:
         conn = get_db()
@@ -97,12 +104,194 @@ def init_db() -> None:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_plates_expires_at ON plates(expires_at)"
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    email TEXT UNIQUE NOT NULL,
+                    display_name TEXT NOT NULL,
+                    password_salt TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS memories (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    plate_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    backdrop TEXT,
+                    view_mode TEXT,
+                    has_video INTEGER DEFAULT 0,
+                    temp_c INTEGER DEFAULT -4,
+                    share_url TEXT,
+                    created_at INTEGER NOT NULL,
+                    UNIQUE(user_id, plate_id)
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memories_user_created ON memories(user_id, created_at DESC)"
+            )
             conn.commit()
         finally:
             conn.close()
 
 
 init_db()
+
+
+def _hash_password(password: str, salt_hex: str) -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        bytes.fromhex(salt_hex),
+        120_000,
+    ).hex()
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _extract_session_token(request: Request) -> Optional[str]:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        tok = auth[7:].strip()
+        if tok:
+            return tok
+    return request.cookies.get(SESSION_COOKIE)
+
+
+def get_optional_user(request: Request) -> Optional[Dict[str, Any]]:
+    token = _extract_session_token(request)
+    if not token:
+        return None
+    token_hash = _hash_token(token)
+    now_int = int(time.time())
+    with _db_lock:
+        conn = get_db()
+        try:
+            row = conn.execute(
+                """
+                SELECT u.id, u.email, u.display_name, u.created_at, s.expires_at
+                FROM sessions s
+                JOIN users u ON u.id = s.user_id
+                WHERE s.token_hash = ?
+                """,
+                (token_hash,),
+            ).fetchone()
+        finally:
+            conn.close()
+    if not row or row["expires_at"] < now_int:
+        return None
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "displayName": row["display_name"],
+        "createdAt": row["created_at"],
+    }
+
+
+def require_user(request: Request) -> Dict[str, Any]:
+    user = get_optional_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in to access Frozen Memories.")
+    return user
+
+
+def _create_session(user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    token_hash = _hash_token(token)
+    now_int = int(time.time())
+    with _db_lock:
+        conn = get_db()
+        try:
+            conn.execute(
+                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (token_hash, user_id, now_int, now_int + SESSION_TTL_SEC),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    return token
+
+
+def _set_session_cookie(response: Response, token: str, request: Request) -> None:
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        max_age=SESSION_TTL_SEC,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        path="/",
+    )
+
+
+def _save_memory_record(user_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    plate_id = str(data.get("plateId") or "").strip()[:64]
+    if not plate_id:
+        raise HTTPException(status_code=400, detail="Missing plateId.")
+    mem_id = secrets.token_urlsafe(8)
+    now_int = int(time.time())
+    title = (str(data.get("title") or "").strip() or "Frosted glass note")[:80]
+    backdrop = str(data.get("backdrop") or "midnight-train")[:40]
+    view_mode = "mirrored" if data.get("viewMode") == "mirrored" else "real"
+    has_video = 1 if data.get("hasVideo") else 0
+    temp_c = int(data.get("tempC", -4))
+    share_url = str(data.get("shareUrl") or f"/?plate={plate_id}")[:300]
+
+    with _db_lock:
+        conn = get_db()
+        try:
+            conn.execute(
+                """
+                INSERT INTO memories (id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, plate_id) DO UPDATE SET
+                    title = excluded.title,
+                    view_mode = excluded.view_mode,
+                    has_video = MAX(memories.has_video, excluded.has_video),
+                    share_url = excluded.share_url
+                """,
+                (mem_id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, now_int),
+            )
+            conn.commit()
+            row = conn.execute(
+                "SELECT * FROM memories WHERE user_id = ? AND plate_id = ?",
+                (user_id, plate_id),
+            ).fetchone()
+        finally:
+            conn.close()
+    return {
+        "id": row["id"],
+        "plateId": row["plate_id"],
+        "title": row["title"],
+        "backdrop": row["backdrop"],
+        "viewMode": row["view_mode"],
+        "hasVideo": bool(row["has_video"]),
+        "tempC": row["temp_c"],
+        "shareUrl": row["share_url"],
+        "createdAt": row["created_at"],
+    }
 
 
 def sanitize_plate_id(plate_id: str) -> str:
@@ -302,7 +491,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -310,6 +499,169 @@ app.add_middleware(
 @app.get("/health")
 async def health():
     return {"status": "ok", "engine": "aws-cedar-powertools"}
+
+
+# ---------------------------------------------------------------------------
+# Optional Auth & Frozen Memories
+# ---------------------------------------------------------------------------
+@app.get("/api/auth/me")
+async def auth_me(request: Request):
+    return {"user": get_optional_user(request)}
+
+
+@app.post("/api/auth/register")
+async def auth_register(payload: Dict[str, Any], request: Request):
+    email = str(payload.get("email") or "").strip().lower()[:120]
+    password = str(payload.get("password") or "")
+    display_name = str(payload.get("displayName") or "").strip()[:40]
+
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+    if not display_name:
+        display_name = email.split("@")[0][:40]
+
+    user_id = secrets.token_urlsafe(10)
+    salt_hex = secrets.token_hex(16)
+    pw_hash = _hash_password(password, salt_hex)
+    now_int = int(time.time())
+
+    with _db_lock:
+        conn = get_db()
+        try:
+            existing = conn.execute(
+                "SELECT id FROM users WHERE email = ?", (email,)
+            ).fetchone()
+            if existing:
+                raise HTTPException(status_code=409, detail="An account with this email already exists.")
+            conn.execute(
+                """
+                INSERT INTO users (id, email, display_name, password_salt, password_hash, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (user_id, email, display_name, salt_hex, pw_hash, now_int),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    token = _create_session(user_id)
+    user = {
+        "id": user_id,
+        "email": email,
+        "displayName": display_name,
+        "createdAt": now_int,
+    }
+    resp = JSONResponse({"user": user, "token": token})
+    _set_session_cookie(resp, token, request)
+    return resp
+
+
+@app.post("/api/auth/login")
+async def auth_login(payload: Dict[str, Any], request: Request):
+    email = str(payload.get("email") or "").strip().lower()[:120]
+    password = str(payload.get("password") or "")
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Email and password are required.")
+
+    with _db_lock:
+        conn = get_db()
+        try:
+            row = conn.execute(
+                "SELECT id, email, display_name, password_salt, password_hash, created_at FROM users WHERE email = ?",
+                (email,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+    if not row:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    expected = _hash_password(password, row["password_salt"])
+    if not hmac.compare_digest(expected, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = _create_session(row["id"])
+    user = {
+        "id": row["id"],
+        "email": row["email"],
+        "displayName": row["display_name"],
+        "createdAt": row["created_at"],
+    }
+    resp = JSONResponse({"user": user, "token": token})
+    _set_session_cookie(resp, token, request)
+    return resp
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(request: Request):
+    token = _extract_session_token(request)
+    if token:
+        with _db_lock:
+            conn = get_db()
+            try:
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(token),))
+                conn.commit()
+            finally:
+                conn.close()
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(key=SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/memories")
+async def list_memories(request: Request):
+    user = require_user(request)
+    with _db_lock:
+        conn = get_db()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
+                (user["id"],),
+            ).fetchall()
+        finally:
+            conn.close()
+    items = [
+        {
+            "id": r["id"],
+            "plateId": r["plate_id"],
+            "title": r["title"],
+            "backdrop": r["backdrop"],
+            "viewMode": r["view_mode"],
+            "hasVideo": bool(r["has_video"]),
+            "tempC": r["temp_c"],
+            "shareUrl": r["share_url"],
+            "createdAt": r["created_at"],
+        }
+        for r in rows
+    ]
+    return {"memories": items}
+
+
+@app.post("/api/memories")
+async def save_memory(payload: Dict[str, Any], request: Request):
+    user = require_user(request)
+    item = _save_memory_record(user["id"], payload)
+    return {"memory": item}
+
+
+@app.delete("/api/memories/{memory_id}")
+async def delete_memory(memory_id: str, request: Request):
+    user = require_user(request)
+    with _db_lock:
+        conn = get_db()
+        try:
+            cur = conn.execute(
+                "DELETE FROM memories WHERE id = ? AND user_id = ?",
+                (memory_id, user["id"]),
+            )
+            conn.commit()
+            deleted = cur.rowcount
+        finally:
+            conn.close()
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    return {"ok": True}
 
 
 @app.get("/api/policy-source")
