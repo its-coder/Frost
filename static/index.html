@@ -1310,7 +1310,10 @@
         </div>
         <div>
           <div class="pop-title" style="margin-bottom:4px;">Password</div>
-          <input class="field-input" type="password" id="authPasswordInput" placeholder="Min. 6 characters" minlength="6" required autocomplete="current-password" />
+          <div style="position:relative; display:flex; align-items:center;">
+            <input class="field-input" type="password" id="authPasswordInput" placeholder="Min. 6 characters" minlength="6" required autocomplete="current-password" style="padding-right:58px;" />
+            <button type="button" id="togglePasswordBtn" aria-label="Show password" style="position:absolute; right:8px; padding:4px 8px; font-size:0.72rem; color:var(--accent); border-radius:6px; background:transparent; border:none;">Show</button>
+          </div>
         </div>
         <div class="auth-error" id="authError"></div>
         <button type="submit" class="icon-btn accent" id="authSubmitBtn" style="justify-content:center; padding:11px;">Sign In</button>
@@ -2766,6 +2769,15 @@
       if (!btn) return;
       setAuthTab(btn.dataset.tab);
     });
+
+    const togglePasswordBtn = document.getElementById("togglePasswordBtn");
+    togglePasswordBtn.onclick = () => {
+      const pwInput = document.getElementById("authPasswordInput");
+      const showing = pwInput.type === "text";
+      pwInput.type = showing ? "password" : "text";
+      togglePasswordBtn.textContent = showing ? "Show" : "Hide";
+      togglePasswordBtn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+    };
 
     document.getElementById("authForm").addEventListener("submit", async (e) => {
       e.preventDefault();
