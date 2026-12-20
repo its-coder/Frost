@@ -558,14 +558,21 @@ async def get_video(plate_id: str):
     auth = evaluate_cedar(plate, "viewOtherSide")
     if not auth["allowed"]:
         raise HTTPException(
-            status_code=403, detail="Video access blocked by AWS Cedar policy."
+            status_code=403, detail="Video access blocked by policy."
         )
 
     vfile = plate.get("videoFile")
     path = UPLOADS_DIR / plate["plateId"] / vfile if vfile else None
     if not path or not path.exists():
         raise HTTPException(status_code=404, detail="No webcam clip attached.")
-    return FileResponse(path, media_type=plate.get("videoMimeType", "video/webm"))
+    return FileResponse(
+        path,
+        media_type=plate.get("videoMimeType", "video/webm"),
+        headers={
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "public, max-age=3600",
+        },
+    )
 
 
 @app.get("/api/plates/{plate_id}/backdrop")

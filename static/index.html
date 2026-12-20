@@ -30,6 +30,7 @@
     html, body {
       width: 100%;
       height: 100%;
+      height: 100dvh;
       overflow: hidden;
       background: radial-gradient(circle at 50% 0%, #0d1c2b 0%, var(--bg) 68%);
       color: var(--text);
@@ -748,13 +749,43 @@
     .share-result {
       display: none;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       padding: 12px;
       border-radius: 12px;
       background: rgba(124, 232, 194, 0.08);
       border: 1px solid rgba(124, 232, 194, 0.3);
     }
     .share-result.show { display: flex; }
+
+    .social-share-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .social-btn {
+      padding: 8px 6px;
+      border-radius: 10px;
+      font-size: 0.72rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      border: 1px solid rgba(144, 221, 240, 0.22);
+      background: rgba(6, 14, 24, 0.7);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .social-btn:hover {
+      background: rgba(144, 221, 240, 0.16);
+      border-color: rgba(144, 221, 240, 0.5);
+    }
+    .social-btn.wa { border-color: rgba(37, 211, 102, 0.42); color: #8af5b3; }
+    .social-btn.wa:hover { background: rgba(37, 211, 102, 0.16); }
+    .social-btn.ig { border-color: rgba(225, 48, 108, 0.42); color: #ff9ec2; }
+    .social-btn.ig:hover { background: rgba(225, 48, 108, 0.16); }
+    .social-btn.tg { border-color: rgba(42, 171, 238, 0.42); color: #9ad8fb; }
+    .social-btn.tg:hover { background: rgba(42, 171, 238, 0.16); }
 
     /* Printable Postcard Sheet */
     .postcard-sheet {
@@ -842,12 +873,95 @@
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+    /* Responsive / Phone Layout */
+    @media (max-width: 768px) {
+      .stage-viewport { padding: 8px; }
+      .window-frame { border-radius: 16px; }
+      .top-bar {
+        top: 14px;
+        left: 14px;
+        right: 14px;
+        gap: 8px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+      .top-group { gap: 6px; }
+      .brand-pill { padding: 6px 12px; gap: 6px; }
+      .brand-word { font-size: 1.08rem; }
+      .meta-pill { padding: 5px 10px; font-size: 0.69rem; }
+      .icon-btn { padding: 7px 10px; font-size: 0.72rem; gap: 4px; }
+      .dock-wrap {
+        bottom: max(14px, env(safe-area-inset-bottom));
+        max-width: calc(100vw - 16px);
+      }
+      .dock {
+        max-width: calc(100vw - 16px);
+        padding: 5px;
+        gap: 4px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .dock-btn { padding: 8px 11px; font-size: 0.73rem; gap: 5px; }
+      .inline-time input[type="range"] { width: 62px; }
+      .popover {
+        bottom: max(76px, calc(env(safe-area-inset-bottom) + 66px));
+        width: calc(100vw - 20px);
+        max-height: 58dvh;
+        overflow-y: auto;
+        padding: 14px;
+      }
+      .preset-row { grid-template-columns: repeat(2, 1fr); }
+      #pipPreview {
+        width: 96px;
+        bottom: 78px;
+        right: 16px;
+        border-radius: 10px;
+      }
+      .modal-backdrop { padding: 12px; }
+      .share-modal {
+        width: 100%;
+        max-width: 440px;
+        max-height: 90dvh;
+        overflow-y: auto;
+        padding: 18px;
+        gap: 12px;
+      }
+      .share-modal h2 { font-size: 1.5rem; }
+      .postcard-sheet {
+        width: 100%;
+        max-height: 90dvh;
+        overflow-y: auto;
+        padding: 16px;
+      }
+      .postcard-footer {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .stamp-box { margin-left: 0; }
+      .toast {
+        top: auto;
+        bottom: max(80px, calc(env(safe-area-inset-bottom) + 70px));
+        max-width: calc(100vw - 28px);
+        text-align: center;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .stage-viewport { padding: 0; }
+      .window-frame { border-radius: 0; border: none; }
+      .top-bar { top: 10px; left: 10px; right: 10px; }
+      #weatherChip { display: none; }
+      .social-share-row { grid-template-columns: repeat(2, 1fr); }
+    }
+
     @media print {
-      body { background: #ffffff !important; overflow: visible !important; }
-      #ambientSnow, .stage-viewport, .top-bar, .dock-wrap, .popover, .cedar-drawer, .toast, .modal-actions {
+      body { background: #ffffff !important; overflow: visible !important; height: auto !important; }
+      #ambientSnow, .stage-viewport, .top-bar, .dock-wrap, .popover, .cedar-drawer, .toast, .modal-actions, #shareModal {
         display: none !important;
       }
       .modal-backdrop {
+        display: none !important;
+      }
+      #postcardModal {
         position: static !important;
         display: block !important;
         background: none !important;
@@ -855,6 +969,8 @@
       }
       .postcard-sheet {
         width: 100% !important;
+        max-height: none !important;
+        overflow: visible !important;
         box-shadow: none !important;
         border: 1px solid #bbb !important;
       }
@@ -910,14 +1026,13 @@
       <button class="icon-btn" id="savePngBtn" title="Save Memory PNG">PNG</button>
       <button class="icon-btn gold-tint" id="printCardBtn" title="Print Winter Postcard">Postcard</button>
       <button class="icon-btn accent" id="topShareBtn">Share</button>
-      <button class="icon-btn" id="cedarToggleBtn" title="AWS Cedar Audit Drawer">🛡 Cedar</button>
     </div>
   </header>
 
   <!-- Creator Bottom Floating Dock -->
   <nav class="dock-wrap" id="creatorDockWrap">
     <div class="dock glass-bar">
-      <button class="dock-btn" id="dockBackdropBtn">View &amp; Frame</button>
+      <button class="dock-btn" id="dockBackdropBtn">Change Backdrop</button>
       <div class="dock-divider"></div>
       <div class="inline-time" title="Day to Freezing Night cycle">
         <button class="dock-btn" id="cycleBtn" style="padding:5px 7px;">⏸</button>
@@ -926,7 +1041,9 @@
       <div class="dock-divider"></div>
       <button class="dock-btn fog-cta" id="circleFogBtn">💨 Circle to Fog</button>
       <button class="dock-btn active" id="writeBtn">✍️ Write</button>
-      <button class="dock-btn" id="brushPopBtn" title="Brush size & clear">●</button>
+      <button class="dock-btn" id="eraserBtn" title="Erase only what you drag over">🧽 Eraser</button>
+      <button class="dock-btn" id="dockClearBtn" title="Clear all writing and fog">🗑 Clear</button>
+      <button class="dock-btn" id="brushPopBtn" title="Brush size & undo">●</button>
       <div class="dock-divider"></div>
       <button class="dock-btn" id="camRecBtn">🎥 Cam</button>
       <button class="dock-btn" id="dockShareBtn">↗ Share</button>
@@ -1015,26 +1132,12 @@
     </div>
   </div>
 
-  <!-- Slide-over AWS Cedar Audit Drawer -->
-  <aside class="cedar-drawer" id="cedarDrawer">
-    <div style="display:flex; align-items:center; justify-content:space-between;">
-      <div>
-        <div style="font-family:var(--serif); font-size:1.35rem; font-weight:600;">AWS Cedar Audit</div>
-        <div style="font-size:0.7rem; color:var(--muted);">cedarpy + Powertools for AWS</div>
-      </div>
-      <button class="icon-btn" id="closeCedarDrawer" style="padding:5px 10px;">✕</button>
-    </div>
-    <div id="viewerPermsList" style="display:none; flex-direction:column; gap:7px; font-size:0.76rem;"></div>
-    <div class="cedar-log" id="cedarLog">Engine ready. policies.cedar loaded.</div>
-  </aside>
-
   <!-- Share Invite Modal -->
   <div class="modal-backdrop" id="shareModal">
     <div class="share-modal">
       <div style="display:flex; justify-content:space-between; align-items:flex-start;">
         <div>
           <h2>Seal &amp; Share Glass</h2>
-          <div style="font-size:0.76rem; color:var(--muted); margin-top:4px;">Zero-login link protected live by AWS Cedar.</div>
         </div>
         <button class="icon-btn" id="closeShareModal" style="padding:5px 10px;">✕</button>
       </div>
@@ -1050,13 +1153,10 @@
           <button type="button" data-mode="real" class="active">Real</button>
           <button type="button" data-mode="mirrored">Mirrored</button>
         </div>
-        <div id="viewModeHint" style="font-size:0.72rem; color:var(--muted); margin-top:5px;">
-          Real: receiver sees mirrored glass + video and can flip sides.
-        </div>
       </div>
 
       <div>
-        <div class="pop-title" style="margin-bottom:4px;">AWS Cedar Permissions</div>
+        <div class="pop-title" style="margin-bottom:4px;">Permissions</div>
         <label class="toggle-line"><span>Allow "Other Side" Video</span><input type="checkbox" id="polOtherSide" checked /></label>
         <label class="toggle-line" id="polSenderViewRow"><span>Allow Flip to Sender View</span><input type="checkbox" id="polSenderView" checked /></label>
         <label class="toggle-line"><span>Allow Print / Save Postcard</span><input type="checkbox" id="polPostcard" checked /></label>
@@ -1067,11 +1167,20 @@
       </button>
 
       <div class="share-result" id="shareBox">
-        <div style="font-size:0.74rem; color:var(--ok);">Invite ready — open in a second tab to test both sides:</div>
+        <div style="font-size:0.74rem; color:var(--ok);" id="shareReadyText">Invite ready:</div>
+        <div style="font-size:0.71rem; color:var(--muted); display:none;" id="videoUploadStatus"></div>
         <input class="field-input" type="text" id="shareUrlInput" readonly />
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <button class="icon-btn" id="copyLinkBtn" style="justify-content:center;">Copy Link</button>
           <button class="icon-btn accent" id="openInviteBtn" style="justify-content:center;">Open Invite ↗</button>
+        </div>
+        <div class="social-share-row">
+          <button type="button" class="social-btn wa" id="shareWhatsappBtn">WhatsApp</button>
+          <button type="button" class="social-btn ig" id="shareInstagramBtn">Instagram</button>
+          <button type="button" class="social-btn tg" id="shareTelegramBtn">Telegram</button>
+          <button type="button" class="social-btn" id="shareXBtn">X / Twitter</button>
+          <button type="button" class="social-btn" id="shareEmailBtn">Email</button>
+          <button type="button" class="social-btn" id="shareNativeBtn">More…</button>
         </div>
       </div>
     </div>
@@ -1174,7 +1283,6 @@
 
     const weatherText = document.getElementById("weatherText");
     const timeSlider = document.getElementById("timeSlider");
-    const cedarLog = document.getElementById("cedarLog");
 
     // Offscreen frost layers
     const mistLayer = document.createElement("canvas");
@@ -1203,10 +1311,7 @@
     function lerp(a, b, t) { return a + (b - a) * t; }
     function getTempC() { return Math.round(lerp(5, -8, state.nightLevel)); }
 
-    function logCedar(msg) {
-      const ts = new Date().toLocaleTimeString();
-      cedarLog.textContent = `[${ts}] ${msg}\n` + cedarLog.textContent;
-    }
+    function logCedar() {}
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -1234,8 +1339,8 @@
 
     function resizeCanvases() {
       const rect = windowFrame.getBoundingClientRect();
-      const w = Math.max(640, Math.round(rect.width));
-      const h = Math.max(400, Math.round(rect.height));
+      const w = Math.max(320, Math.round(rect.width));
+      const h = Math.max(320, Math.round(rect.height));
       for (const c of [fogCanvas, overlayCanvas, mistLayer, stageSnow]) {
         c.width = w;
         c.height = h;
@@ -1397,45 +1502,73 @@
       const strokes = state.strokes;
       if (!strokes.length) return;
 
-      fogCtx.save();
-      fogCtx.globalCompositeOperation = "destination-out";
-      fogCtx.lineCap = "round";
-      fogCtx.lineJoin = "round";
+      const mistPattern = fogCtx.createPattern(mistLayer, "no-repeat");
+      const scaleRef = Math.max(480, w);
 
-      for (const pass of [{ pad: 6, alpha: 0.45 }, { pad: 0, alpha: 0.96 }]) {
-        fogCtx.strokeStyle = `rgba(0,0,0,${pass.alpha})`;
-        let open = false;
-        let lastR = 16;
+      // Group consecutive points with the same isNew/mode so selective eraser restores mist cleanly
+      let i = 0;
+      while (i < strokes.length) {
+        const startPt = strokes[i];
+        if (startPt.t > maxTimeSec) break;
+        const mode = startPt.mode === "erase" ? "erase" : "write";
+        const group = [startPt];
+        i++;
+        while (i < strokes.length && !strokes[i].isNew && strokes[i].t <= maxTimeSec && (strokes[i].mode === "erase" ? "erase" : "write") === mode) {
+          group.push(strokes[i]);
+          i++;
+        }
 
-        for (let i = 0; i < strokes.length; i++) {
-          const pt = strokes[i];
-          if (pt.t > maxTimeSec) break;
-          const x = pt.x * w;
-          const y = pt.y * h;
-          const r = (pt.r || 17) * (w / 960);
+        fogCtx.save();
+        fogCtx.lineCap = "round";
+        fogCtx.lineJoin = "round";
 
-          if (pt.isNew || !open) {
-            if (open) fogCtx.stroke();
-            fogCtx.beginPath();
-            fogCtx.lineWidth = r * 2 + pass.pad;
-            fogCtx.moveTo(x, y);
-            fogCtx.lineTo(x + 0.1, y + 0.1);
-            lastR = r;
-            open = true;
-          } else {
+        if (mode === "erase") {
+          fogCtx.globalCompositeOperation = "source-over";
+          fogCtx.strokeStyle = mistPattern || "rgba(224, 240, 255, 0.85)";
+          fogCtx.beginPath();
+          let lastR = (group[0].r || 17) * (scaleRef / 960);
+          fogCtx.lineWidth = lastR * 2.4;
+          fogCtx.moveTo(group[0].x * w, group[0].y * h);
+          fogCtx.lineTo(group[0].x * w + 0.1, group[0].y * h + 0.1);
+          for (let j = 1; j < group.length; j++) {
+            const pt = group[j];
+            const r = (pt.r || 17) * (scaleRef / 960);
             if (Math.abs(r - lastR) > 2) {
               fogCtx.stroke();
               fogCtx.beginPath();
-              fogCtx.lineWidth = r * 2 + pass.pad;
-              fogCtx.moveTo(strokes[i - 1].x * w, strokes[i - 1].y * h);
+              fogCtx.lineWidth = r * 2.4;
+              fogCtx.moveTo(group[j - 1].x * w, group[j - 1].y * h);
               lastR = r;
             }
-            fogCtx.lineTo(x, y);
+            fogCtx.lineTo(pt.x * w, pt.y * h);
+          }
+          fogCtx.stroke();
+        } else {
+          fogCtx.globalCompositeOperation = "destination-out";
+          for (const pass of [{ pad: 6, alpha: 0.45 }, { pad: 0, alpha: 0.96 }]) {
+            fogCtx.strokeStyle = `rgba(0,0,0,${pass.alpha})`;
+            fogCtx.beginPath();
+            let lastR = (group[0].r || 17) * (scaleRef / 960);
+            fogCtx.lineWidth = lastR * 2 + pass.pad;
+            fogCtx.moveTo(group[0].x * w, group[0].y * h);
+            fogCtx.lineTo(group[0].x * w + 0.1, group[0].y * h + 0.1);
+            for (let j = 1; j < group.length; j++) {
+              const pt = group[j];
+              const r = (pt.r || 17) * (scaleRef / 960);
+              if (Math.abs(r - lastR) > 2) {
+                fogCtx.stroke();
+                fogCtx.beginPath();
+                fogCtx.lineWidth = r * 2 + pass.pad;
+                fogCtx.moveTo(group[j - 1].x * w, group[j - 1].y * h);
+                lastR = r;
+              }
+              fogCtx.lineTo(pt.x * w, pt.y * h);
+            }
+            fogCtx.stroke();
           }
         }
-        if (open) fogCtx.stroke();
+        fogCtx.restore();
       }
-      fogCtx.restore();
     }
 
     function renderLassoOverlay() {
@@ -1480,7 +1613,14 @@
         renderLassoOverlay();
       } else {
         const t = state.recording ? (performance.now() - state.recStartMs) / 1000 : state.strokes.length * 0.012;
-        state.strokes.push({ x: p.x, y: p.y, r: state.brushSize, t, isNew: true });
+        state.strokes.push({
+          x: p.x,
+          y: p.y,
+          r: state.tool === "erase" ? Math.round(state.brushSize * 1.25) : state.brushSize,
+          t,
+          isNew: true,
+          mode: state.tool === "erase" ? "erase" : "write",
+        });
         renderFog();
       }
     });
@@ -1496,7 +1636,14 @@
         }
       } else {
         const t = state.recording ? (performance.now() - state.recStartMs) / 1000 : state.strokes.length * 0.012;
-        state.strokes.push({ x: p.x, y: p.y, r: state.brushSize, t, isNew: false });
+        state.strokes.push({
+          x: p.x,
+          y: p.y,
+          r: state.tool === "erase" ? Math.round(state.brushSize * 1.25) : state.brushSize,
+          t,
+          isNew: false,
+          mode: state.tool === "erase" ? "erase" : "write",
+        });
         renderFog();
       }
     });
@@ -1528,10 +1675,9 @@
     fogCanvas.addEventListener("pointerup", finishPointer);
     fogCanvas.addEventListener("pointercancel", finishPointer);
 
-    // ---------- Popovers & Drawer ----------
+    // ---------- Popovers ----------
     const backdropPopover = document.getElementById("backdropPopover");
     const brushPopover = document.getElementById("brushPopover");
-    const cedarDrawer = document.getElementById("cedarDrawer");
 
     function closeAllPopovers() {
       backdropPopover.classList.remove("open");
@@ -1550,8 +1696,6 @@
       closeAllPopovers();
       if (!wasOpen) brushPopover.classList.add("open");
     };
-    document.getElementById("cedarToggleBtn").onclick = () => cedarDrawer.classList.toggle("open");
-    document.getElementById("closeCedarDrawer").onclick = () => cedarDrawer.classList.remove("open");
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".popover") && !e.target.closest(".dock")) {
         closeAllPopovers();
@@ -1563,7 +1707,8 @@
       state.tool = tool;
       document.getElementById("circleFogBtn").classList.toggle("active", tool === "circle");
       document.getElementById("writeBtn").classList.toggle("active", tool === "write");
-      fogCanvas.style.cursor = tool === "circle" ? "crosshair" : "pointer";
+      document.getElementById("eraserBtn").classList.toggle("active", tool === "erase");
+      fogCanvas.style.cursor = tool === "circle" ? "crosshair" : tool === "erase" ? "cell" : "pointer";
     }
     document.getElementById("circleFogBtn").onclick = () => {
       closeAllPopovers();
@@ -1573,6 +1718,11 @@
     document.getElementById("writeBtn").onclick = () => {
       closeAllPopovers();
       setTool("write");
+    };
+    document.getElementById("eraserBtn").onclick = () => {
+      closeAllPopovers();
+      setTool("erase");
+      showToast("Drag over any line to erase just that part.");
     };
 
     document.getElementById("brushDots").addEventListener("click", (e) => {
@@ -1590,12 +1740,17 @@
       }
       renderFog();
     };
-    document.getElementById("clearGlassBtn").onclick = () => {
+    function clearAllGlass() {
       state.strokes = [];
       state.fogPolygons = [];
       rebuildMistLayer();
       renderFog();
       showToast("Glass wiped clean.");
+    }
+    document.getElementById("clearGlassBtn").onclick = clearAllGlass;
+    document.getElementById("dockClearBtn").onclick = () => {
+      closeAllPopovers();
+      clearAllGlass();
     };
 
     // Backdrop Selection & Custom Upload
@@ -1691,7 +1846,10 @@
 
     async function startWebcamRecording() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" },
+          audio: false,
+        });
         state.mediaStream = stream;
         pipPreview.srcObject = stream;
         pipPreview.style.display = "block";
@@ -1705,17 +1863,32 @@
         state.strokes = [];
         renderFog();
 
-        const rec = new MediaRecorder(stream, { mimeType: mime });
-        rec.ondataavailable = (ev) => { if (ev.data.size > 0) state.recordedChunks.push(ev.data); };
+        let rec;
+        try {
+          rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 550000 });
+        } catch (_) {
+          rec = new MediaRecorder(stream, { mimeType: mime });
+        }
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data); };
         rec.onstop = () => {
-          state.recordedBlob = new Blob(state.recordedChunks, { type: mime });
+          const cleanMime = (mime || "video/webm").split(";")[0];
+          state.recordedBlob = new Blob(state.recordedChunks, { type: cleanMime });
+          state.recordedMime = cleanMime;
           state.durationSec = Math.max(1.5, (performance.now() - state.recStartMs) / 1000);
           stream.getTracks().forEach((t) => t.stop());
           pipPreview.style.display = "none";
           recChip.style.display = "none";
           camRecBtn.textContent = "🎥 Re-Record";
           camRecBtn.classList.remove("danger");
-          showToast(`Behind-glass clip ready (${state.durationSec.toFixed(1)}s).`);
+          const mb = (state.recordedBlob.size / (1024 * 1024)).toFixed(2);
+          if (state.recordedBlob.size === 0) {
+            state.recordedBlob = null;
+            showToast("Recording was empty — please try recording a bit longer.");
+          } else if (state.recordedBlob.size > 4.2 * 1024 * 1024) {
+            showToast(`Clip ready (${state.durationSec.toFixed(1)}s, ${mb} MB) — note: very large clips may fail to upload on serverless hosts.`);
+          } else {
+            showToast(`Behind-glass clip ready (${state.durationSec.toFixed(1)}s · ${mb} MB).`);
+          }
         };
 
         state.mediaRecorder = rec;
@@ -1757,13 +1930,16 @@
     document.getElementById("closeShareModal").onclick = () => shareModal.classList.remove("open");
 
     const viewModeSwitch = document.getElementById("viewModeSwitch");
-    const viewModeHint = document.getElementById("viewModeHint");
     const polOtherSideEl = document.getElementById("polOtherSide");
     const polSenderViewEl = document.getElementById("polSenderView");
     const polSenderViewRow = document.getElementById("polSenderViewRow");
+    const shareBox = document.getElementById("shareBox");
+    const videoUploadStatus = document.getElementById("videoUploadStatus");
 
-    function setViewMode(mode) {
-      state.viewMode = mode === "mirrored" ? "mirrored" : "real";
+    function setViewMode(mode, autoRegen = false) {
+      const next = mode === "mirrored" ? "mirrored" : "real";
+      const changed = next !== state.viewMode;
+      state.viewMode = next;
       viewModeSwitch.querySelectorAll("button").forEach((b) =>
         b.classList.toggle("active", b.dataset.mode === state.viewMode)
       );
@@ -1773,25 +1949,27 @@
         polSenderViewEl.checked = false;
         polSenderViewEl.disabled = true;
         polSenderViewRow.style.opacity = "0.45";
-        viewModeHint.textContent = "Mirrored: locked to sender's video only with strokes as painted (no side switching).";
       } else {
         polOtherSideEl.disabled = false;
         polSenderViewEl.disabled = false;
         polSenderViewRow.style.opacity = "1";
-        viewModeHint.textContent = "Real: receiver sees mirrored glass + video and can flip sides.";
+      }
+      if (autoRegen && changed && shareBox.classList.contains("show")) {
+        generateInviteLink(true);
       }
     }
     viewModeSwitch.addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-mode]");
       if (!btn) return;
-      setViewMode(btn.dataset.mode);
+      setViewMode(btn.dataset.mode, true);
     });
 
-    document.getElementById("generateShareBtn").onclick = async () => {
+    async function generateInviteLink(isModeSwitch = false) {
       if (state.recording) await stopWebcamRecording();
       const btn = document.getElementById("generateShareBtn");
       btn.disabled = true;
-      btn.textContent = "Freezing plate…";
+      btn.textContent = isModeSwitch ? "Updating link…" : "Freezing plate…";
+      videoUploadStatus.style.display = "none";
 
       try {
         const maxT = state.strokes.reduce((m, s) => Math.max(m, s.t || 0), 0);
@@ -1807,7 +1985,7 @@
           fogPolygons: state.fogPolygons.map((p) => ({ points: p.points, alpha: 1 })),
           strokes: state.strokes,
           durationSec: Math.max(2.5, state.durationSec, maxT + 0.4),
-          videoMimeType: state.recordedMime,
+          videoMimeType: (state.recordedMime || "video/webm").split(";")[0],
           allowOtherSide: state.viewMode === "mirrored" ? true : polOtherSideEl.checked,
           allowSenderView: state.viewMode === "mirrored" ? false : polSenderViewEl.checked,
           allowPostcard: document.getElementById("polPostcard").checked,
@@ -1823,42 +2001,78 @@
 
         // Upload custom backdrop if present
         if (state.backdrop === "custom" && state.customBackdropFile) {
-          await fetch(`/api/plates/${data.plateId}/backdrop`, {
+          const bRes = await fetch(`/api/plates/${data.plateId}/backdrop`, {
             method: "POST",
-            headers: { "Content-Type": state.customBackdropFile.type || "image/jpeg" },
+            headers: { "Content-Type": (state.customBackdropFile.type || "image/jpeg").split(";")[0] },
             body: state.customBackdropFile,
           });
+          if (!bRes.ok) {
+            showToast("Warning: custom backdrop could not be uploaded.");
+          }
         }
         // Upload custom window overlay if present
         if (state.framePreset === "custom" && state.customOverlayFile) {
-          await fetch(`/api/plates/${data.plateId}/overlay`, {
+          const oRes = await fetch(`/api/plates/${data.plateId}/overlay`, {
             method: "POST",
-            headers: { "Content-Type": state.customOverlayFile.type || "image/png" },
+            headers: { "Content-Type": (state.customOverlayFile.type || "image/png").split(";")[0] },
             body: state.customOverlayFile,
           });
+          if (!oRes.ok) {
+            showToast("Warning: custom window overlay could not be uploaded.");
+          }
         }
-        // Upload webcam clip if recorded
-        if (state.recordedBlob) {
-          await fetch(`/api/plates/${data.plateId}/video`, {
+        // Upload webcam clip if recorded (strictly verify upload succeeded!)
+        if (state.recordedBlob && state.recordedBlob.size > 0) {
+          const vMime = (state.recordedMime || "video/webm").split(";")[0];
+          const vRes = await fetch(`/api/plates/${data.plateId}/video`, {
             method: "POST",
-            headers: { "Content-Type": state.recordedMime },
+            headers: { "Content-Type": vMime },
             body: state.recordedBlob,
           });
+          videoUploadStatus.style.display = "block";
+          if (!vRes.ok) {
+            const errTxt = await vRes.text().catch(() => "");
+            const hint = vRes.status === 413 ? "Clip is too large (max ~4.5 MB on Vercel)." : `Upload failed (${vRes.status}).`;
+            videoUploadStatus.style.color = "var(--danger)";
+            videoUploadStatus.textContent = `⚠ Video not saved: ${hint}`;
+            showToast(`Video upload failed: ${hint}`);
+          } else {
+            const vData = await vRes.json().catch(() => ({}));
+            const kb = Math.round((vData.bytes || state.recordedBlob.size) / 1024);
+            videoUploadStatus.style.color = "var(--ok)";
+            videoUploadStatus.textContent = `✓ Video attached (${kb} KB)`;
+          }
         }
 
         const inviteUrl = `${window.location.origin}/?plate=${encodeURIComponent(data.plateId)}`;
         state.lastShareUrl = inviteUrl;
         document.getElementById("shareUrlInput").value = inviteUrl;
-        document.getElementById("shareBox").classList.add("show");
-        logCedar(`CREATED plate=${data.plateId} mode=${state.viewMode} frame=${state.framePreset}`);
-        showToast("Invite link created & sealed with AWS Cedar.");
+        document.getElementById("shareReadyText").textContent =
+          `Invite ready (${state.viewMode === "mirrored" ? "Mirrored" : "Real"} mode):`;
+        shareBox.classList.add("show");
+        showToast(
+          isModeSwitch
+            ? `Link updated for ${state.viewMode === "mirrored" ? "Mirrored" : "Real"} mode.`
+            : "Invite link created & ready to share."
+        );
       } catch (err) {
-        showToast("Could not save plate — check server logs.");
+        showToast("Could not save plate — please try again.");
       } finally {
         btn.disabled = false;
         btn.textContent = "Generate Shareable Invite Link";
       }
-    };
+    }
+
+    document.getElementById("generateShareBtn").onclick = () => generateInviteLink(false);
+
+    function getShareMessage() {
+      const url = document.getElementById("shareUrlInput").value || state.lastShareUrl;
+      const sender = (document.getElementById("senderNameInput").value || "Someone").trim();
+      return {
+        url,
+        text: `${sender} left a message for you on a frosted winter window ❄️`,
+      };
+    }
 
     document.getElementById("copyLinkBtn").onclick = async () => {
       await navigator.clipboard.writeText(document.getElementById("shareUrlInput").value);
@@ -1866,6 +2080,39 @@
     };
     document.getElementById("openInviteBtn").onclick = () => {
       window.open(document.getElementById("shareUrlInput").value, "_blank");
+    };
+    document.getElementById("shareWhatsappBtn").onclick = () => {
+      const { url, text } = getShareMessage();
+      window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, "_blank", "noopener");
+    };
+    document.getElementById("shareInstagramBtn").onclick = async () => {
+      const { url, text } = getShareMessage();
+      try { await navigator.clipboard.writeText(`${text}\n${url}`); } catch (_) {}
+      showToast("Link copied — paste it in your Instagram DM or Story!");
+      window.open("https://www.instagram.com/direct/inbox/", "_blank", "noopener");
+    };
+    document.getElementById("shareTelegramBtn").onclick = () => {
+      const { url, text } = getShareMessage();
+      window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    };
+    document.getElementById("shareXBtn").onclick = () => {
+      const { url, text } = getShareMessage();
+      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    };
+    document.getElementById("shareEmailBtn").onclick = () => {
+      const { url, text } = getShareMessage();
+      window.location.href = `mailto:?subject=${encodeURIComponent("A frosted winter message for you")}&body=${encodeURIComponent(`${text}\n\n${url}`)}`;
+    };
+    document.getElementById("shareNativeBtn").onclick = async () => {
+      const { url, text } = getShareMessage();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "FrostPlate", text, url });
+        } catch (_) {}
+      } else {
+        await navigator.clipboard.writeText(url);
+        showToast("Link copied to clipboard.");
+      }
     };
 
     // ---------- Clean PNG Export & Printable Postcard (ZERO CORS Taint) ----------
@@ -1953,13 +2200,23 @@
       return out.toDataURL("image/png");
     }
 
+    function safePlayVideo(videoEl) {
+      if (!videoEl || !videoEl.src) return;
+      videoEl.muted = true;
+      videoEl.playsInline = true;
+      try {
+        if (videoEl.readyState >= 1) videoEl.currentTime = 0;
+      } catch (_) {}
+      const p = videoEl.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+
     async function checkPostcardCedar() {
       if (!isViewer) return true;
       const res = await fetch(`/api/plates/${encodeURIComponent(sharedPlateId)}/authorize?action=printPostcard`);
       const auth = await res.json();
-      logCedar(`CEDAR printPostcard -> ${auth.decision} (${auth.latencyMs}ms)`);
       if (!auth.allowed) {
-        showToast("Blocked by AWS Cedar: postcard printing is disabled.");
+        showToast("Postcard printing is disabled for this link.");
         return false;
       }
       return true;
@@ -1981,6 +2238,8 @@
 
     document.getElementById("printCardBtn").onclick = async () => {
       if (!(await checkPostcardCedar())) return;
+      closeAllPopovers();
+      shareModal.classList.remove("open");
       try {
         const url = renderMemoryDataURL();
         const sender = (isViewer && state.plateData)
@@ -2055,17 +2314,10 @@
       flipBtn.style.display = isMirroredMode ? "none" : "inline-flex";
 
       const audit = plate.cedarAudit;
-      const permsEl = document.getElementById("viewerPermsList");
-      permsEl.style.display = "flex";
-      permsEl.innerHTML = Object.entries(audit).map(([act, a]) =>
-        `<div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="color:var(--muted);">${act}</span>
-          <span style="padding:2px 8px;border-radius:999px;font-size:0.68rem;border:1px solid ${a.allowed ? "rgba(124,232,194,0.4)" : "rgba(243,213,155,0.4)"};color:${a.allowed ? "var(--ok)" : "var(--gold)"};">${a.decision} · ${a.latencyMs}ms</span>
-        </div>`
-      ).join("");
-      logCedar(`GET /api/plates/${sharedPlateId} mode=${state.viewMode}\nviewOtherSide=${audit.viewOtherSide.decision}\nflipToSenderView=${audit.flipToSenderView.decision}\nprintPostcard=${audit.printPostcard.decision}`);
 
       if (plate.videoUrl) {
+        otherSideVideo.muted = true;
+        otherSideVideo.playsInline = true;
         otherSideVideo.src = plate.videoUrl;
         otherSideVideo.load();
       }
@@ -2083,9 +2335,8 @@
         const action = target === "sender" ? "flipToSenderView" : "viewOtherSide";
         const aRes = await fetch(`/api/plates/${encodeURIComponent(sharedPlateId)}/authorize?action=${action}`);
         const auth = await aRes.json();
-        logCedar(`CEDAR ${action} -> ${auth.decision} (${auth.latencyMs}ms)`);
         if (!auth.allowed) {
-          showToast(`Blocked by AWS Cedar: ${action} is disabled.`);
+          showToast("Flipping sides is disabled for this link.");
           return;
         }
         applyViewSide(target, true);
@@ -2102,8 +2353,7 @@
           if (!isMirroredMode) flipBtn.textContent = "Flip Glass → Sender's View";
           if (state.plateData && state.plateData.videoUrl) {
             otherSideVideo.style.display = "block";
-            otherSideVideo.currentTime = 0;
-            otherSideVideo.play().catch(() => {});
+            safePlayVideo(otherSideVideo);
           } else {
             otherSideVideo.style.display = "none";
           }
@@ -2130,8 +2380,7 @@
       state.replaying = true;
       state.replayStartMs = performance.now();
       if (state.viewSide === "other" && state.plateData && state.plateData.videoUrl) {
-        otherSideVideo.currentTime = 0;
-        otherSideVideo.play().catch(() => {});
+        safePlayVideo(otherSideVideo);
       }
     }
 
