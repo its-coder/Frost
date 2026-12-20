@@ -1147,7 +1147,6 @@
       <div class="dock-divider"></div>
       <button class="dock-btn fog-cta" id="circleFogBtn">💨 Circle to Fog</button>
       <button class="dock-btn active" id="writeBtn">✍️ Write</button>
-      <button class="dock-btn" id="eraserBtn" title="Erase only what you drag over">🧽 Eraser</button>
       <button class="dock-btn" id="dockClearBtn" title="Clear all writing and fog">🗑 Clear</button>
       <button class="dock-btn" id="brushPopBtn" title="Brush size & undo">●</button>
       <div class="dock-divider"></div>
@@ -1889,8 +1888,7 @@
       state.tool = tool;
       document.getElementById("circleFogBtn").classList.toggle("active", tool === "circle");
       document.getElementById("writeBtn").classList.toggle("active", tool === "write");
-      document.getElementById("eraserBtn").classList.toggle("active", tool === "erase");
-      fogCanvas.style.cursor = tool === "circle" ? "crosshair" : tool === "erase" ? "cell" : "pointer";
+      fogCanvas.style.cursor = tool === "circle" ? "crosshair" : "pointer";
     }
     document.getElementById("circleFogBtn").onclick = () => {
       closeAllPopovers();
@@ -1900,11 +1898,6 @@
     document.getElementById("writeBtn").onclick = () => {
       closeAllPopovers();
       setTool("write");
-    };
-    document.getElementById("eraserBtn").onclick = () => {
-      closeAllPopovers();
-      setTool("erase");
-      showToast("Drag over any line to erase just that part.");
     };
 
     document.getElementById("brushDots").addEventListener("click", (e) => {
