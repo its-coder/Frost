@@ -66,11 +66,27 @@ logger = Logger(service="frostplate")
 metrics = Metrics(namespace="FrostPlateWinter", service="frostplate")
 
 # ---------------------------------------------------------------------------
-# Thread-Safe SQLite (WAL Mode) Storage
+# Dual-Mode Database Storage: Neon Postgres (prod) / SQLite WAL (local dev)
 # ---------------------------------------------------------------------------
+DATABASE_URL = (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
+USE_POSTGRES = DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://")
+
+if USE_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
+
 _db_lock = threading.Lock()
+_db_initialized = False
 _last_cleanup_ts = 0.0
 CLEANUP_INTERVAL_SEC = 300
+
+SESSION_COOKIE = "frostplate_session"
+SESSION_TTL_SEC = 30 * 24 * 3600  # 30 days
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _pg_connect():
+    return psycopg2.connect(DATABASE_URL, connect_timeout=15)
 
 
 def get_db() -> sqlite3.Connection:
@@ -82,76 +98,324 @@ def get_db() -> sqlite3.Connection:
     return conn
 
 
-SESSION_COOKIE = "frostplate_session"
-SESSION_TTL_SEC = 30 * 24 * 3600  # 30 days
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
 def init_db() -> None:
+    global _db_initialized
+    if _db_initialized:
+        return
+    with _db_lock:
+        if _db_initialized:
+            return
+        if USE_POSTGRES:
+            conn = _pg_connect()
+            try:
+                cur = conn.cursor()
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS plates (
+                        plate_id TEXT PRIMARY KEY,
+                        data_json TEXT NOT NULL,
+                        created_at BIGINT NOT NULL,
+                        expires_at BIGINT NOT NULL
+                    )
+                    """
+                )
+                cur.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_plates_expires_at ON plates(expires_at)"
+                )
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id TEXT PRIMARY KEY,
+                        email TEXT UNIQUE NOT NULL,
+                        display_name TEXT NOT NULL,
+                        password_salt TEXT NOT NULL,
+                        password_hash TEXT NOT NULL,
+                        created_at BIGINT NOT NULL
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS sessions (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        created_at BIGINT NOT NULL,
+                        expires_at BIGINT NOT NULL
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS memories (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        plate_id TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        backdrop TEXT,
+                        view_mode TEXT,
+                        has_video INTEGER DEFAULT 0,
+                        temp_c INTEGER DEFAULT -4,
+                        share_url TEXT,
+                        created_at BIGINT NOT NULL,
+                        UNIQUE(user_id, plate_id)
+                    )
+                    """
+                )
+                cur.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_memories_user_created ON memories(user_id, created_at DESC)"
+                )
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS media_blobs (
+                        plate_id TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        mime_type TEXT NOT NULL,
+                        data BYTEA NOT NULL,
+                        size_bytes BIGINT NOT NULL,
+                        created_at BIGINT NOT NULL,
+                        PRIMARY KEY (plate_id, kind)
+                    )
+                    """
+                )
+                conn.commit()
+                cur.close()
+                _db_initialized = True
+            finally:
+                conn.close()
+        else:
+            conn = get_db()
+            try:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS plates (
+                        plate_id TEXT PRIMARY KEY,
+                        data_json TEXT NOT NULL,
+                        created_at INTEGER NOT NULL,
+                        expires_at INTEGER NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_plates_expires_at ON plates(expires_at)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id TEXT PRIMARY KEY,
+                        email TEXT UNIQUE NOT NULL,
+                        display_name TEXT NOT NULL,
+                        password_salt TEXT NOT NULL,
+                        password_hash TEXT NOT NULL,
+                        created_at INTEGER NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS sessions (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        created_at INTEGER NOT NULL,
+                        expires_at INTEGER NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS memories (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        plate_id TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        backdrop TEXT,
+                        view_mode TEXT,
+                        has_video INTEGER DEFAULT 0,
+                        temp_c INTEGER DEFAULT -4,
+                        share_url TEXT,
+                        created_at INTEGER NOT NULL,
+                        UNIQUE(user_id, plate_id)
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_memories_user_created ON memories(user_id, created_at DESC)"
+                )
+                conn.commit()
+                _db_initialized = True
+            finally:
+                conn.close()
+
+
+def _db_query_one(sql: str, params: tuple = ()) -> Optional[Dict[str, Any]]:
+    init_db()
+    if USE_POSTGRES:
+        conn = _pg_connect()
+        try:
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur.execute(sql.replace("?", "%s"), params)
+            row = cur.fetchone()
+            cur.close()
+            return dict(row) if row else None
+        finally:
+            conn.close()
     with _db_lock:
         conn = get_db()
         try:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS plates (
-                    plate_id TEXT PRIMARY KEY,
-                    data_json TEXT NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    expires_at INTEGER NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_plates_expires_at ON plates(expires_at)"
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    id TEXT PRIMARY KEY,
-                    email TEXT UNIQUE NOT NULL,
-                    display_name TEXT NOT NULL,
-                    password_salt TEXT NOT NULL,
-                    password_hash TEXT NOT NULL,
-                    created_at INTEGER NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS sessions (
-                    token_hash TEXT PRIMARY KEY,
-                    user_id TEXT NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    expires_at INTEGER NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS memories (
-                    id TEXT PRIMARY KEY,
-                    user_id TEXT NOT NULL,
-                    plate_id TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    backdrop TEXT,
-                    view_mode TEXT,
-                    has_video INTEGER DEFAULT 0,
-                    temp_c INTEGER DEFAULT -4,
-                    share_url TEXT,
-                    created_at INTEGER NOT NULL,
-                    UNIQUE(user_id, plate_id)
-                )
-                """
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_memories_user_created ON memories(user_id, created_at DESC)"
-            )
-            conn.commit()
+            row = conn.execute(sql, params).fetchone()
+            return dict(row) if row else None
         finally:
             conn.close()
 
 
-init_db()
+def _db_query_all(sql: str, params: tuple = ()) -> list:
+    init_db()
+    if USE_POSTGRES:
+        conn = _pg_connect()
+        try:
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur.execute(sql.replace("?", "%s"), params)
+            rows = cur.fetchall()
+            cur.close()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+    with _db_lock:
+        conn = get_db()
+        try:
+            rows = conn.execute(sql, params).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+
+def _db_exec(sql: str, params: tuple = ()) -> int:
+    init_db()
+    if USE_POSTGRES:
+        conn = _pg_connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(sql.replace("?", "%s"), params)
+            rc = cur.rowcount
+            conn.commit()
+            cur.close()
+            return rc
+        finally:
+            conn.close()
+    with _db_lock:
+        conn = get_db()
+        try:
+            cur = conn.execute(sql, params)
+            conn.commit()
+            return cur.rowcount
+        finally:
+            conn.close()
+
+
+def _save_media_blob(plate_id: str, kind: str, mime: str, data: bytes) -> int:
+    init_db()
+    now_int = int(time.time())
+    if USE_POSTGRES:
+        conn = _pg_connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                INSERT INTO media_blobs (plate_id, kind, mime_type, data, size_bytes, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (plate_id, kind) DO UPDATE SET
+                    mime_type = EXCLUDED.mime_type,
+                    data = EXCLUDED.data,
+                    size_bytes = EXCLUDED.size_bytes,
+                    created_at = EXCLUDED.created_at
+                """,
+                (plate_id, kind, mime, psycopg2.Binary(data), len(data), now_int),
+            )
+            conn.commit()
+            cur.close()
+        finally:
+            conn.close()
+    return len(data)
+
+
+def _load_media_blob(plate_id: str, kind: str) -> Optional[Dict[str, Any]]:
+    if not USE_POSTGRES:
+        return None
+    init_db()
+    conn = _pg_connect()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            "SELECT mime_type, data, size_bytes FROM media_blobs WHERE plate_id = %s AND kind = %s",
+            (plate_id, kind),
+        )
+        row = cur.fetchone()
+        cur.close()
+        if not row:
+            return None
+        return {
+            "mime_type": row["mime_type"],
+            "data": bytes(row["data"]),
+            "size_bytes": row["size_bytes"],
+        }
+    finally:
+        conn.close()
+
+
+async def _read_upload_bytes(request: Request, max_bytes: int) -> bytes:
+    chunks = []
+    total = 0
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Upload exceeds limit of {max_bytes // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+    if total == 0:
+        raise HTTPException(status_code=400, detail="Empty upload body.")
+    return b"".join(chunks)
+
+
+def _build_media_response(data: bytes, media_type: str, request: Request) -> Response:
+    total = len(data)
+    range_header = request.headers.get("range")
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=3600",
+    }
+    if range_header and range_header.startswith("bytes="):
+        try:
+            spec = range_header.replace("bytes=", "").split(",")[0].strip()
+            start_s, end_s = spec.split("-", 1)
+            start = int(start_s) if start_s else 0
+            end = int(end_s) if end_s else total - 1
+            start = max(0, min(start, total - 1))
+            end = max(start, min(end, total - 1))
+            chunk = data[start : end + 1]
+            return Response(
+                content=chunk,
+                status_code=206,
+                media_type=media_type,
+                headers={
+                    **base_headers,
+                    "Content-Range": f"bytes {start}-{end}/{total}",
+                    "Content-Length": str(len(chunk)),
+                },
+            )
+        except Exception:
+            pass
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={**base_headers, "Content-Length": str(total)},
+    )
+
+
+if not USE_POSTGRES:
+    init_db()
 
 
 def _hash_password(password: str, salt_hex: str) -> str:
@@ -182,20 +446,15 @@ def get_optional_user(request: Request) -> Optional[Dict[str, Any]]:
         return None
     token_hash = _hash_token(token)
     now_int = int(time.time())
-    with _db_lock:
-        conn = get_db()
-        try:
-            row = conn.execute(
-                """
-                SELECT u.id, u.email, u.display_name, u.created_at, s.expires_at
-                FROM sessions s
-                JOIN users u ON u.id = s.user_id
-                WHERE s.token_hash = ?
-                """,
-                (token_hash,),
-            ).fetchone()
-        finally:
-            conn.close()
+    row = _db_query_one(
+        """
+        SELECT u.id, u.email, u.display_name, u.created_at, s.expires_at
+        FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ?
+        """,
+        (token_hash,),
+    )
     if not row or row["expires_at"] < now_int:
         return None
     return {
@@ -217,16 +476,10 @@ def _create_session(user_id: str) -> str:
     token = secrets.token_urlsafe(32)
     token_hash = _hash_token(token)
     now_int = int(time.time())
-    with _db_lock:
-        conn = get_db()
-        try:
-            conn.execute(
-                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                (token_hash, user_id, now_int, now_int + SESSION_TTL_SEC),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+    _db_exec(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+        (token_hash, user_id, now_int, now_int + SESSION_TTL_SEC),
+    )
     return token
 
 
@@ -259,28 +512,30 @@ def _save_memory_record(user_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
     temp_c = int(data.get("tempC", -4))
     share_url = str(data.get("shareUrl") or f"/?plate={plate_id}")[:300]
 
-    with _db_lock:
-        conn = get_db()
-        try:
-            conn.execute(
-                """
-                INSERT INTO memories (id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id, plate_id) DO UPDATE SET
-                    title = excluded.title,
-                    view_mode = excluded.view_mode,
-                    has_video = MAX(memories.has_video, excluded.has_video),
-                    share_url = excluded.share_url
-                """,
-                (mem_id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, now_int),
-            )
-            conn.commit()
-            row = conn.execute(
-                "SELECT * FROM memories WHERE user_id = ? AND plate_id = ?",
-                (user_id, plate_id),
-            ).fetchone()
-        finally:
-            conn.close()
+    _db_exec(
+        """
+        INSERT INTO memories (id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, plate_id) DO UPDATE SET
+            title = excluded.title,
+            view_mode = excluded.view_mode,
+            has_video = GREATEST(memories.has_video, excluded.has_video),
+            share_url = excluded.share_url
+        """ if USE_POSTGRES else """
+        INSERT INTO memories (id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, plate_id) DO UPDATE SET
+            title = excluded.title,
+            view_mode = excluded.view_mode,
+            has_video = MAX(memories.has_video, excluded.has_video),
+            share_url = excluded.share_url
+        """,
+        (mem_id, user_id, plate_id, title, backdrop, view_mode, has_video, temp_c, share_url, now_int),
+    )
+    row = _db_query_one(
+        "SELECT * FROM memories WHERE user_id = ? AND plate_id = ?",
+        (user_id, plate_id),
+    )
     return {
         "id": row["id"],
         "plateId": row["plate_id"],
@@ -309,19 +564,13 @@ def cleanup_expired_plates(force: bool = False) -> int:
     _last_cleanup_ts = now
 
     now_int = int(now)
-    expired_ids = []
-    with _db_lock:
-        conn = get_db()
-        try:
-            rows = conn.execute(
-                "SELECT plate_id FROM plates WHERE expires_at < ?", (now_int,)
-            ).fetchall()
-            expired_ids = [r["plate_id"] for r in rows]
-            if expired_ids:
-                conn.execute("DELETE FROM plates WHERE expires_at < ?", (now_int,))
-                conn.commit()
-        finally:
-            conn.close()
+    rows = _db_query_all("SELECT plate_id FROM plates WHERE expires_at < ?", (now_int,))
+    expired_ids = [r["plate_id"] for r in rows]
+    if expired_ids:
+        _db_exec("DELETE FROM plates WHERE expires_at < ?", (now_int,))
+        if USE_POSTGRES:
+            for pid in expired_ids:
+                _db_exec("DELETE FROM media_blobs WHERE plate_id = ?", (pid,))
 
     for pid in expired_ids:
         plate_dir = UPLOADS_DIR / pid
@@ -342,35 +591,24 @@ def save_plate(plate: Dict[str, Any]) -> None:
     created_at = int(plate["createdAt"])
     expires_at = int(plate["policy"]["expiresAt"])
     payload_str = json.dumps(plate)
-    with _db_lock:
-        conn = get_db()
-        try:
-            conn.execute(
-                """
-                INSERT INTO plates (plate_id, data_json, created_at, expires_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(plate_id) DO UPDATE SET
-                    data_json = excluded.data_json,
-                    expires_at = excluded.expires_at
-                """,
-                (plate_id, payload_str, created_at, expires_at),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+    _db_exec(
+        """
+        INSERT INTO plates (plate_id, data_json, created_at, expires_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(plate_id) DO UPDATE SET
+            data_json = excluded.data_json,
+            expires_at = excluded.expires_at
+        """,
+        (plate_id, payload_str, created_at, expires_at),
+    )
 
 
 def load_plate(plate_id: str) -> Dict[str, Any]:
     cleanup_expired_plates()
     safe_id = sanitize_plate_id(plate_id)
-    with _db_lock:
-        conn = get_db()
-        try:
-            row = conn.execute(
-                "SELECT data_json FROM plates WHERE plate_id = ?", (safe_id,)
-            ).fetchone()
-        finally:
-            conn.close()
+    row = _db_query_one(
+        "SELECT data_json FROM plates WHERE plate_id = ?", (safe_id,)
+    )
     if not row:
         raise HTTPException(
             status_code=404, detail="Fog plate not found or melted away."
@@ -498,7 +736,11 @@ app.add_middleware(
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "engine": "aws-cedar-powertools"}
+    return {
+        "status": "ok",
+        "engine": "aws-cedar-powertools",
+        "database": "postgres" if USE_POSTGRES else "sqlite",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -527,24 +769,16 @@ async def auth_register(payload: Dict[str, Any], request: Request):
     pw_hash = _hash_password(password, salt_hex)
     now_int = int(time.time())
 
-    with _db_lock:
-        conn = get_db()
-        try:
-            existing = conn.execute(
-                "SELECT id FROM users WHERE email = ?", (email,)
-            ).fetchone()
-            if existing:
-                raise HTTPException(status_code=409, detail="An account with this email already exists.")
-            conn.execute(
-                """
-                INSERT INTO users (id, email, display_name, password_salt, password_hash, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (user_id, email, display_name, salt_hex, pw_hash, now_int),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+    existing = _db_query_one("SELECT id FROM users WHERE email = ?", (email,))
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    _db_exec(
+        """
+        INSERT INTO users (id, email, display_name, password_salt, password_hash, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, email, display_name, salt_hex, pw_hash, now_int),
+    )
 
     token = _create_session(user_id)
     user = {
@@ -565,15 +799,10 @@ async def auth_login(payload: Dict[str, Any], request: Request):
     if not email or not password:
         raise HTTPException(status_code=400, detail="Email and password are required.")
 
-    with _db_lock:
-        conn = get_db()
-        try:
-            row = conn.execute(
-                "SELECT id, email, display_name, password_salt, password_hash, created_at FROM users WHERE email = ?",
-                (email,),
-            ).fetchone()
-        finally:
-            conn.close()
+    row = _db_query_one(
+        "SELECT id, email, display_name, password_salt, password_hash, created_at FROM users WHERE email = ?",
+        (email,),
+    )
 
     if not row:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
@@ -597,13 +826,7 @@ async def auth_login(payload: Dict[str, Any], request: Request):
 async def auth_logout(request: Request):
     token = _extract_session_token(request)
     if token:
-        with _db_lock:
-            conn = get_db()
-            try:
-                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(token),))
-                conn.commit()
-            finally:
-                conn.close()
+        _db_exec("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(token),))
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(key=SESSION_COOKIE, path="/")
     return resp
@@ -612,15 +835,10 @@ async def auth_logout(request: Request):
 @app.get("/api/memories")
 async def list_memories(request: Request):
     user = require_user(request)
-    with _db_lock:
-        conn = get_db()
-        try:
-            rows = conn.execute(
-                "SELECT * FROM memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
-                (user["id"],),
-            ).fetchall()
-        finally:
-            conn.close()
+    rows = _db_query_all(
+        "SELECT * FROM memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
+        (user["id"],),
+    )
     items = [
         {
             "id": r["id"],
@@ -648,17 +866,10 @@ async def save_memory(payload: Dict[str, Any], request: Request):
 @app.delete("/api/memories/{memory_id}")
 async def delete_memory(memory_id: str, request: Request):
     user = require_user(request)
-    with _db_lock:
-        conn = get_db()
-        try:
-            cur = conn.execute(
-                "DELETE FROM memories WHERE id = ? AND user_id = ?",
-                (memory_id, user["id"]),
-            )
-            conn.commit()
-            deleted = cur.rowcount
-        finally:
-            conn.close()
+    deleted = _db_exec(
+        "DELETE FROM memories WHERE id = ? AND user_id = ?",
+        (memory_id, user["id"]),
+    )
     if not deleted:
         raise HTTPException(status_code=404, detail="Memory not found.")
     return {"ok": True}
@@ -796,11 +1007,17 @@ async def upload_video(plate_id: str, request: Request):
             status_code=415, detail=f"Unsupported video MIME type: {mime}"
         )
 
-    dest = UPLOADS_DIR / plate["plateId"] / f"video{ext}"
-    size = await stream_upload_to_file(request, dest, MAX_VIDEO_BYTES)
+    if USE_POSTGRES:
+        data = await _read_upload_bytes(request, MAX_VIDEO_BYTES)
+        size = _save_media_blob(plate["plateId"], "video", mime, data)
+        vname = f"video{ext}"
+    else:
+        dest = UPLOADS_DIR / plate["plateId"] / f"video{ext}"
+        size = await stream_upload_to_file(request, dest, MAX_VIDEO_BYTES)
+        vname = dest.name
 
     plate["hasVideo"] = True
-    plate["videoFile"] = dest.name
+    plate["videoFile"] = vname
     plate["videoMimeType"] = mime
     save_plate(plate)
 
@@ -828,11 +1045,17 @@ async def upload_custom_backdrop(plate_id: str, request: Request):
             status_code=415, detail=f"Unsupported backdrop MIME type: {mime}"
         )
 
-    dest = UPLOADS_DIR / plate["plateId"] / f"backdrop{ext}"
-    size = await stream_upload_to_file(request, dest, limit)
+    if USE_POSTGRES:
+        data = await _read_upload_bytes(request, limit)
+        size = _save_media_blob(plate["plateId"], "backdrop", mime, data)
+        bname = f"backdrop{ext}"
+    else:
+        dest = UPLOADS_DIR / plate["plateId"] / f"backdrop{ext}"
+        size = await stream_upload_to_file(request, dest, limit)
+        bname = dest.name
 
     plate["hasCustomBackdrop"] = True
-    plate["customBackdropFile"] = dest.name
+    plate["customBackdropFile"] = bname
     plate["customBackdropMime"] = mime
     plate["customBackdropKind"] = kind
     plate["backdrop"] = "custom"
@@ -855,11 +1078,17 @@ async def upload_custom_overlay(plate_id: str, request: Request):
             status_code=415, detail=f"Unsupported overlay MIME type: {mime}"
         )
 
-    dest = UPLOADS_DIR / plate["plateId"] / f"overlay{ext}"
-    size = await stream_upload_to_file(request, dest, MAX_IMAGE_BYTES)
+    if USE_POSTGRES:
+        data = await _read_upload_bytes(request, MAX_IMAGE_BYTES)
+        size = _save_media_blob(plate["plateId"], "overlay", mime, data)
+        oname = f"overlay{ext}"
+    else:
+        dest = UPLOADS_DIR / plate["plateId"] / f"overlay{ext}"
+        size = await stream_upload_to_file(request, dest, MAX_IMAGE_BYTES)
+        oname = dest.name
 
     plate["hasCustomOverlay"] = True
-    plate["customOverlayFile"] = dest.name
+    plate["customOverlayFile"] = oname
     plate["customOverlayMime"] = mime
     plate["framePreset"] = "custom"
     save_plate(plate)
@@ -905,12 +1134,22 @@ async def authorize_action(plate_id: str, action: str):
 
 
 @app.get("/api/plates/{plate_id}/video")
-async def get_video(plate_id: str):
+async def get_video(plate_id: str, request: Request):
     plate = load_plate(plate_id)
     auth = evaluate_cedar(plate, "viewOtherSide")
     if not auth["allowed"]:
         raise HTTPException(
             status_code=403, detail="Video access blocked by policy."
+        )
+
+    if USE_POSTGRES:
+        blob = _load_media_blob(plate["plateId"], "video")
+        if not blob:
+            raise HTTPException(status_code=404, detail="No webcam clip attached.")
+        return _build_media_response(
+            blob["data"],
+            blob["mime_type"] or plate.get("videoMimeType", "video/webm"),
+            request,
         )
 
     vfile = plate.get("videoFile")
@@ -928,8 +1167,18 @@ async def get_video(plate_id: str):
 
 
 @app.get("/api/plates/{plate_id}/backdrop")
-async def get_custom_backdrop(plate_id: str):
+async def get_custom_backdrop(plate_id: str, request: Request):
     plate = load_plate(plate_id)
+    if USE_POSTGRES:
+        blob = _load_media_blob(plate["plateId"], "backdrop")
+        if not blob:
+            raise HTTPException(status_code=404, detail="No custom backdrop attached.")
+        return _build_media_response(
+            blob["data"],
+            blob["mime_type"] or plate.get("customBackdropMime", "application/octet-stream"),
+            request,
+        )
+
     bfile = plate.get("customBackdropFile")
     path = UPLOADS_DIR / plate["plateId"] / bfile if bfile else None
     if not path or not path.exists():
@@ -941,8 +1190,18 @@ async def get_custom_backdrop(plate_id: str):
 
 
 @app.get("/api/plates/{plate_id}/overlay")
-async def get_custom_overlay(plate_id: str):
+async def get_custom_overlay(plate_id: str, request: Request):
     plate = load_plate(plate_id)
+    if USE_POSTGRES:
+        blob = _load_media_blob(plate["plateId"], "overlay")
+        if not blob:
+            raise HTTPException(status_code=404, detail="No custom window overlay attached.")
+        return _build_media_response(
+            blob["data"],
+            blob["mime_type"] or plate.get("customOverlayMime", "image/png"),
+            request,
+        )
+
     ofile = plate.get("customOverlayFile")
     path = UPLOADS_DIR / plate["plateId"] / ofile if ofile else None
     if not path or not path.exists():

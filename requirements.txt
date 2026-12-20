@@ -3,3 +3,4 @@ uvicorn[standard]
 cedarpy
 aws-lambda-powertools
 httpx
+psycopg2-binary
