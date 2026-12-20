@@ -1,0 +1,5 @@
+fastapi
+uvicorn[standard]
+cedarpy
+aws-lambda-powertools
+httpx

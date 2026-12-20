@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: frostplate
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATA_DIR
+        value: /tmp/frostplate-data
+    autoDeploy: true
